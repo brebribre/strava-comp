@@ -113,12 +113,24 @@ def time_bar(rules: TargetRules, sport: str | None) -> float:
     return rules.default_min_minutes
 
 
+def counted_seconds(activity: Activity) -> int:
+    """The time a target measures: elapsed, not moving.
+
+    A target asks how much time was given to training, and elapsed time is the honest
+    answer. Moving time discounts everything a sport spends standing still — rest between
+    sets, changing ends, waiting at a crossing — which is real training time in a gym or on
+    a court, and is exactly what the group's rules are written against. Falls back to moving
+    time for the rare activity that has no elapsed time recorded.
+    """
+    return activity.elapsed_time or activity.moving_time or 0
+
+
 def qualifies(activity: Activity, rules: TargetRules) -> bool:
     """Does this single activity count as one exercise on its own?"""
     return meets_rule(
         rules,
         activity.sport_type,
-        (activity.moving_time or 0) / 60,
+        counted_seconds(activity) / 60,
         (activity.distance or 0) / 1000,
     )
 
@@ -192,7 +204,7 @@ def count_exercises(activities: Iterable[Activity], rules: TargetRules) -> int:
 
         remaining: dict[str, list[Activity]] = {}
         for sport, leftovers in by_sport.items():
-            minutes = sum(item.moving_time or 0 for item in leftovers) / 60
+            minutes = sum(counted_seconds(item) for item in leftovers) / 60
             km = sum(item.distance or 0 for item in leftovers) / 1000
             if meets_rule(rules, sport, minutes, km):
                 total += 1
@@ -203,7 +215,7 @@ def count_exercises(activities: Iterable[Activity], rules: TargetRules) -> int:
         # against its own rule above, and re-measuring it here would just repeat that.
         if len(remaining) > 1:
             minutes = sum(
-                item.moving_time or 0 for leftovers in remaining.values() for item in leftovers
+                counted_seconds(item) for leftovers in remaining.values() for item in leftovers
             ) / 60
             if minutes >= max(time_bar(rules, sport) for sport in remaining):
                 total += 1

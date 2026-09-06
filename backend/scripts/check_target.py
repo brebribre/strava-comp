@@ -56,15 +56,20 @@ def activity(
     minutes: float,
     km: float = 0.0,
     offset_hours: float = 0.0,
+    moving_minutes: float | None = None,
 ) -> Activity:
-    """`when` is the UTC instant; offset_hours puts the athlete somewhere else."""
+    """`when` is the UTC instant; offset_hours puts the athlete somewhere else.
+
+    `minutes` is elapsed time, which is what a target measures. `moving_minutes` lets a
+    check make the two differ.
+    """
     return Activity(
         id=activity_id,
         owner_id=owner_id,
         name=f"Activity {activity_id}",
         sport_type=sport,
         distance=km * 1000,
-        moving_time=int(minutes * 60),
+        moving_time=int((minutes if moving_minutes is None else moving_minutes) * 60),
         elapsed_time=int(minutes * 60),
         total_elevation_gain=0.0,
         start_date=when,
@@ -146,6 +151,27 @@ def main() -> None:
               not qualifies(activity(1, 1, now, "Yoga", 15), rules))
         check("missing sport_type uses the default", qualifies(activity(1, 1, now, None, 45), rules))
         check("exactly at the threshold counts", qualifies(activity(1, 1, now, "Run", 20, 0), rules))
+
+        print("\nwhich clock counts")
+        check("elapsed time is what qualifies",
+              qualifies(activity(40, 1, now, "Tennis", 60, moving_minutes=20), rules),
+              "an hour on court, twenty minutes of it moving")
+        check("a short session is short however long it moved",
+              not qualifies(activity(41, 1, now, "Tennis", 30, moving_minutes=30), rules))
+        check("moving time alone cannot carry it",
+              not qualifies(activity(42, 1, now, "Tennis", 20, moving_minutes=60), rules),
+              "twenty minutes elapsed is twenty minutes")
+        check("a day adds up on elapsed time too",
+              count_exercises([activity(43, 1, day := datetime(2026, 8, 24, 12, tzinfo=UTC),
+                                        "Yoga", 20, moving_minutes=5),
+                               activity(44, 1, day, "Yoga", 20, moving_minutes=5)], rules) == 1,
+              "40 minutes on the clock, 10 of it moving")
+        check("an activity with no elapsed time falls back to moving",
+              qualifies(
+                  Activity(id=45, owner_id=1, sport_type="Yoga", moving_time=40 * 60,
+                           elapsed_time=None, distance=0, start_date=now),
+                  rules,
+              ))
 
         print("\ndaily aggregation")
         day = datetime(2026, 8, 24, 12, tzinfo=UTC)

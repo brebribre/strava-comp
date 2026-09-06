@@ -20,7 +20,13 @@ from app.models import (
 from app.models.base import utcnow
 from app.schemas.push import PushSubscriptionWrite
 from app.schemas.target import TargetRules
-from app.services.target import activities_on_local_day, count_exercises, local_start, started
+from app.services.target import (
+    activities_on_local_day,
+    count_exercises,
+    counted_seconds,
+    local_start,
+    started,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -184,9 +190,13 @@ def notify_activity(session: Session, activity_id: int) -> int:
     if not recipients:
         return 0
 
-    minutes = sum(
-        item.moving_time or 0 for item in activities_on_local_day(session, athlete.athlete_id, day)
-    ) // 60
+    minutes = (
+        sum(
+            counted_seconds(item)
+            for item in activities_on_local_day(session, athlete.athlete_id, day)
+        )
+        // 60
+    )
     what = activity.name or activity.sport_type or "an activity"
 
     return send_to_athletes(

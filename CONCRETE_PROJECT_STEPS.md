@@ -453,6 +453,13 @@ Model: `group_targets`, keyed by `group_id` (one target per group, so saving rep
 than accumulating). Rules live in a JSONB column, so adding a sport or a new kind of threshold
 needs no migration.
 
+**Targets measure elapsed time, not moving time.** A target asks how much time was given to
+training, and elapsed is the honest answer: moving time discounts everything a sport spends
+standing still — rest between sets, changing ends, waiting at a crossing — which is real
+training in a gym or on a court, and is what the group's rules were written against. Activities
+with no elapsed time recorded fall back to moving time. The summary and recap are unchanged;
+they are about output, where moving time is the right measure.
+
 Qualification: time is the universal fallback (`default_min_minutes`, default 30). A sport may
 add a distance threshold, and the two are **OR'd** — a short but long run still counts, which is
 what "for run it is time or range" means. Evaluated in Python rather than SQL: the rules are
