@@ -4,6 +4,8 @@ from typing import Literal
 from pydantic import BaseModel, Field, model_validator
 
 Period = Literal["week", "month", "year"]
+# training counts Strava activities; learning counts learning posts.
+TargetKind = Literal["training", "learning"]
 
 
 class SportRule(BaseModel):
@@ -21,6 +23,8 @@ class TargetRules(BaseModel):
     # Any sport without its own rule qualifies on time alone.
     default_min_minutes: int = Field(default=30, ge=1, le=1440)
     sports: dict[str, SportRule] = Field(default_factory=dict)
+    # Learning targets only: how many key points a post needs to count.
+    min_points: int = Field(default=3, ge=1, le=5)
 
     model_config = {
         "json_schema_extra": {
@@ -39,13 +43,24 @@ class TargetRules(BaseModel):
 
 
 class TargetWrite(BaseModel):
-    count: int = Field(ge=1, le=100, description="How many qualifying exercises per period.")
+    kind: TargetKind = Field(
+        default="training",
+        description="What the target counts. Fixed at creation; ignored when updating.",
+    )
+    name: str | None = Field(default=None, max_length=40, description="Optional label, e.g. \"Reading\".")
+    count: int = Field(ge=1, le=100, description="How many qualifying exercises or posts per period.")
     period: Period
     starts_at: datetime | None = Field(
         default=None, description="When the target begins. Defaults to now."
     )
     until: datetime = Field(description="The target stops applying after this date.")
     rules: TargetRules = Field(default_factory=TargetRules)
+
+    @model_validator(mode="after")
+    def _blank_name_is_none(self) -> "TargetWrite":
+        if self.name is not None:
+            self.name = self.name.strip() or None
+        return self
 
     @model_validator(mode="after")
     def _window_is_forwards(self) -> "TargetWrite":
@@ -55,6 +70,7 @@ class TargetWrite(BaseModel):
 
 
 class TargetRead(TargetWrite):
+    id: int
     group_id: int
     # Always resolved on read, even when the write left it to default.
     starts_at: datetime
@@ -108,6 +124,7 @@ class TargetWeek(BaseModel):
 
 
 class TargetHistory(BaseModel):
+    target_id: int
     group_id: int
     group_name: str
     target_count: int

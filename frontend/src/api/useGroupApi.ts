@@ -5,6 +5,8 @@ import type {
   GroupMember,
   GroupSummary,
   GroupTrend,
+  LearningPost,
+  LearningPostWrite,
   Target,
   TargetProgress,
   TargetReport,
@@ -23,12 +25,24 @@ export function useGroupApi() {
       request<GroupSummary>('GET', `/groups/${groupId}/summary?days=${days}`),
     trend: (groupId: number, days: number) =>
       request<GroupTrend>('GET', `/groups/${groupId}/trend?days=${days}`),
-    target: (groupId: number) => request<Target>('GET', `/groups/${groupId}/target`),
-    saveTarget: (groupId: number, target: TargetWrite) =>
-      request<Target>('PUT', `/groups/${groupId}/target`, target),
-    deleteTarget: (groupId: number) => request<void>('DELETE', `/groups/${groupId}/target`),
-    targetProgress: (groupId: number) =>
-      request<TargetProgress>('GET', `/groups/${groupId}/target/progress`),
+    targets: (groupId: number) => request<Target[]>('GET', `/groups/${groupId}/targets`),
+    target: (groupId: number, targetId: number) =>
+      request<Target>('GET', `/groups/${groupId}/targets/${targetId}`),
+    createTarget: (groupId: number, target: TargetWrite) =>
+      request<Target>('POST', `/groups/${groupId}/targets`, target),
+    updateTarget: (groupId: number, targetId: number, target: TargetWrite) =>
+      request<Target>('PUT', `/groups/${groupId}/targets/${targetId}`, target),
+    deleteTarget: (groupId: number, targetId: number) =>
+      request<void>('DELETE', `/groups/${groupId}/targets/${targetId}`),
+    /** Progress on every running, upcoming or just-ended target. */
+    targetsProgress: (groupId: number) =>
+      request<TargetProgress[]>('GET', `/groups/${groupId}/targets/progress`),
+    createLearning: (groupId: number, post: LearningPostWrite) =>
+      request<LearningPost>('POST', `/groups/${groupId}/learning`, post),
+    updateLearning: (groupId: number, postId: number, post: LearningPostWrite) =>
+      request<LearningPost>('PUT', `/groups/${groupId}/learning/${postId}`, post),
+    deleteLearning: (groupId: number, postId: number) =>
+      request<void>('DELETE', `/groups/${groupId}/learning/${postId}`),
     reports: (groupId: number) => request<TargetReport[]>('GET', `/groups/${groupId}/reports`),
     telegram: (groupId: number) => request<TelegramSettings>('GET', `/groups/${groupId}/telegram`),
     disconnectTelegram: (groupId: number) =>

@@ -3,11 +3,13 @@ import { computed, ref, watch } from 'vue'
 import { useGroupApi } from '@/api/useGroupApi'
 import { ApiError } from '@/api/request'
 import { useFormat } from '@/hooks/useFormat'
+import { useTargetTerms } from '@/hooks/useTargetTerms'
 import type { ReportMember, TargetReport } from '@/types/api'
 
 /**
  * How long a finished target's report leads the summary page. After that it steps down to
  * the "Past targets" list, so a new target isn't sat under last year's result for months.
+ * Every report made in that time leads — two targets can end together.
  */
 const FEATURED_DAYS = 21
 const MAX_MISSED_LISTED = 3
@@ -33,15 +35,13 @@ export interface ReportMemberView {
 
 export interface ReportView {
   id: number
+  /** "Training", "Learning", or the target's own name. */
+  title: string
   window: string
   terms: string
   groupPercent: number
   periodWord: string
   members: ReportMemberView[]
-}
-
-function plural(word: string, n: number): string {
-  return n === 1 ? word : `${word}s`
 }
 
 /** A YYYY-MM-DD calendar date, never shifted by the viewer's timezone. */
@@ -61,6 +61,7 @@ function sportName(sportType: string): string {
 export function useTargetReports(groupId: () => number, myAthleteId: () => number | undefined) {
   const api = useGroupApi()
   const { duration, utcDate } = useFormat()
+  const { plural, targetLabel, shortTerms } = useTargetTerms()
 
   const reports = ref<TargetReport[]>([])
   const isLoading = ref(false)
@@ -84,13 +85,28 @@ export function useTargetReports(groupId: () => number, myAthleteId: () => numbe
     return seconds >= 10 * 3600 ? `${Math.round(seconds / 3600)} h` : duration(seconds)
   }
 
-  function terms(report: TargetReport): string {
-    const bars = Object.values(report.rules.sports)
-      .map((rule) => rule.min_minutes)
-      .filter((minutes): minutes is number => minutes !== null)
-    const lowest = Math.min(report.rules.default_min_minutes, ...bars)
-    const allSame = bars.every((minutes) => minutes === report.rules.default_min_minutes)
-    return `${report.count} per ${report.period} · ${allSame ? '' : 'from '}${lowest} min`
+  function recordLine(member: ReportMember, period: string): string {
+    const parts: string[] = []
+    if (member.best_period) {
+      parts.push(`Best ${period}: ${member.best_period.count} (${day(member.best_period.start)})`)
+    }
+    if (!member.missed.length) parts.push(`Never missed a ${period}`)
+    else if (member.missed.length <= MAX_MISSED_LISTED)
+      parts.push(`Missed ${member.missed.map(day).join(', ')}`)
+    else parts.push(`Missed ${member.missed.length} ${plural(period, member.missed.length)}`)
+    return parts.join(' · ')
+  }
+
+  /** A learning report has no time or sports: its record is what was learned. */
+  function learningLines(member: ReportMember, period: string): string[] {
+    const topics = member.topics ?? []
+    const latest = topics.at(-1)
+    return [
+      `${member.sessions} ${plural('post', member.sessions)} · ` +
+        `best streak ${member.best_streak} ${plural(period, member.best_streak)}`,
+      latest ? `Latest: ${latest}` : 'No posts',
+      recordLine(member, period),
+    ]
   }
 
   function lines(member: ReportMember, period: string): string[] {
@@ -109,15 +125,7 @@ export function useTargetReports(groupId: () => number, myAthleteId: () => numbe
         : 'No activities',
     )
 
-    const parts: string[] = []
-    if (member.best_period) {
-      parts.push(`Best ${period}: ${member.best_period.count} (${day(member.best_period.start)})`)
-    }
-    if (!member.missed.length) parts.push(`Never missed a ${period}`)
-    else if (member.missed.length <= MAX_MISSED_LISTED)
-      parts.push(`Missed ${member.missed.map(day).join(', ')}`)
-    else parts.push(`Missed ${member.missed.length} ${plural(period, member.missed.length)}`)
-    out.push(parts.join(' · '))
+    out.push(recordLine(member, period))
     return out
   }
 
@@ -125,8 +133,12 @@ export function useTargetReports(groupId: () => number, myAthleteId: () => numbe
     const period = report.period
     return {
       id: report.id,
+      title: targetLabel(report.kind ?? 'training', report.name ?? null),
       window: `${utcDate(report.starts_at)} – ${utcDate(report.until)}`,
-      terms: terms(report),
+      terms: shortTerms(report.kind ?? 'training', report.count, report.period, {
+        ...report.rules,
+        min_points: report.rules.min_points ?? 3,
+      }),
       groupPercent: Math.round(report.group_hit_rate * 100),
       periodWord: `${period}s`,
       members: report.members.map((member) => ({
@@ -140,7 +152,7 @@ export function useTargetReports(groupId: () => number, myAthleteId: () => numbe
           state: item.hit ? 'hit' : item.count ? 'partial' : 'none',
           label: `${day(item.start)}: ${item.count}`,
         })),
-        lines: lines(member, period),
+        lines: report.kind === 'learning' ? learningLines(member, period) : lines(member, period),
         isMe: member.athlete_id === myAthleteId(),
       })),
     }
@@ -148,16 +160,19 @@ export function useTargetReports(groupId: () => number, myAthleteId: () => numbe
 
   const views = computed(() => reports.value.map(toView))
 
-  /** The newest report, while it is recent enough to lead the page. */
-  const featured = computed<ReportView | null>(() => {
-    const newest = reports.value[0]
-    if (!newest) return null
-    const age = Date.now() - new Date(newest.created_at).getTime()
-    return age <= FEATURED_DAYS * 86_400_000 ? views.value[0]! : null
-  })
+  function isRecent(report: TargetReport): boolean {
+    return Date.now() - new Date(report.created_at).getTime() <= FEATURED_DAYS * 86_400_000
+  }
+
+  /** Reports recent enough to lead the page. */
+  const featured = computed<ReportView[]>(() =>
+    views.value.filter((_, index) => isRecent(reports.value[index]!)),
+  )
 
   /** Everything not featured, newest first. */
-  const past = computed<ReportView[]>(() => (featured.value ? views.value.slice(1) : views.value))
+  const past = computed<ReportView[]>(() =>
+    views.value.filter((_, index) => !isRecent(reports.value[index]!)),
+  )
 
   watch([groupId, myAthleteId], refresh, { immediate: true })
 

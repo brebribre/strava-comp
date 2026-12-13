@@ -91,6 +91,7 @@ export interface Exercise {
 }
 
 export interface FeedItem {
+  kind: 'activity'
   activity_id: number
   athlete_id: number
   athlete_name: string
@@ -107,10 +108,26 @@ export interface FeedItem {
   exercises: Exercise[]
 }
 
+/** A learning post, as it appears in the feed. */
+export interface LearningFeedItem {
+  kind: 'learning'
+  post_id: number
+  athlete_id: number
+  athlete_name: string
+  topic: string
+  points: string[]
+  /** When it was posted; the feed's sort key, shared with activities. */
+  start_date: string
+  edited: boolean
+}
+
+export type GroupFeedItem = FeedItem | LearningFeedItem
+
 export interface GroupFeed {
   group_id: number
   group_name: string
-  items: FeedItem[]
+  /** Activities and learning posts, interleaved newest first. */
+  items: GroupFeedItem[]
   next_before: string | null
 }
 
@@ -146,6 +163,8 @@ export interface ActivityDetail {
 }
 
 export type TargetPeriod = 'week' | 'month' | 'year'
+/** training counts Strava activities; learning counts learning posts. */
+export type TargetKind = 'training' | 'learning'
 
 export interface SportRule {
   min_minutes: number | null
@@ -155,9 +174,14 @@ export interface SportRule {
 export interface TargetRules {
   default_min_minutes: number
   sports: Record<string, SportRule>
+  /** Learning targets only: how many key points a post needs to count. */
+  min_points: number
 }
 
 export interface TargetWrite {
+  /** Fixed at creation; ignored when updating. */
+  kind: TargetKind
+  name: string | null
   count: number
   period: TargetPeriod
   /** When the target begins. Omitted means the start of the current period. */
@@ -167,6 +191,7 @@ export interface TargetWrite {
 }
 
 export interface Target extends TargetWrite {
+  id: number
   group_id: number
   starts_at: string
   created_at: string
@@ -330,6 +355,7 @@ export interface TargetWeek {
 }
 
 export interface TargetHistory {
+  target_id: number
   group_id: number
   group_name: string
   target_count: number
@@ -383,6 +409,8 @@ export interface ReportMember {
   activity_count: number
   seconds: number
   sports: ReportSportShare[]
+  /** Learning only: the topics posted, oldest first. Absent on older reports. */
+  topics?: string[]
   best_period: ReportPeriod | null
   periods: ReportPeriod[]
 }
@@ -391,6 +419,10 @@ export interface ReportMember {
 export interface TargetReport {
   id: number
   group_id: number
+  /** Null once the target itself was deleted; the report stays. */
+  target_id: number | null
+  kind: TargetKind
+  name: string | null
   group_name: string
   count: number
   period: TargetPeriod
@@ -404,4 +436,22 @@ export interface TargetReport {
   members: ReportMember[]
   created_at: string
   posted_at: string | null
+}
+
+export interface LearningPostWrite {
+  topic: string
+  /** 1–5 key points. Blank ones are dropped by the server. */
+  points: string[]
+}
+
+export interface LearningPost {
+  id: number
+  group_id: number
+  athlete_id: number
+  athlete_name: string
+  topic: string
+  points: string[]
+  local_at: string
+  created_at: string
+  updated_at: string
 }

@@ -7,7 +7,8 @@ from sqlalchemy import func
 from sqlmodel import Session, select
 
 from app.models import Activity, Athlete, Group, GroupMembership
-from app.schemas.feed import FeedItem, GroupFeed
+from app.schemas.feed import FeedItem, GroupFeed, LearningFeedItem
+from app.services import learning as learning_service
 from app.services.activity_detail import primary_photo
 from app.services.workout import parse_exercises
 from app.schemas.summary import (
@@ -192,10 +193,12 @@ def group_trend(session: Session, group: Group, days: int) -> GroupTrend:
 def group_feed(
     session: Session, group: Group, limit: int = 30, before: datetime | None = None
 ) -> GroupFeed:
-    """Every member's activities, newest first — the group's shared timeline.
+    """Every member's activities and learning posts, newest first — the group's timeline.
 
-    Paginated by `before` (an activity start_date) rather than by offset, so activities
-    arriving mid-scroll can't shift page boundaries and duplicate or skip rows.
+    Paginated by `before` (an activity's start_date, or a post's creation time) rather than
+    by offset, so items arriving mid-scroll can't shift page boundaries and duplicate or
+    skip rows. Each source is read one row past the page; whatever of either is left out is
+    older than the last item shown, so the next page picks it up.
     """
     members = {a.athlete_id: a.name for a in _members(session, group.id)}
     if not members:
@@ -210,12 +213,10 @@ def group_feed(
     )
     if before is not None:
         statement = statement.where(Activity.start_date < before)
+    activities = session.exec(statement).all()
+    posts = learning_service.list_posts(session, group.id, list(members), limit + 1, before)
 
-    rows = session.exec(statement).all()
-    has_more = len(rows) > limit
-    rows = rows[:limit]
-
-    items = [
+    merged: list[FeedItem | LearningFeedItem] = [
         FeedItem(
             activity_id=activity.id,
             athlete_id=activity.owner_id,
@@ -236,9 +237,23 @@ def group_feed(
             # backfills from carries no description at all.
             exercises=parse_exercises((activity.raw_data or {}).get("description")),
         )
-        for activity in rows
+        for activity in activities
+    ] + [
+        LearningFeedItem(
+            post_id=post.id,
+            athlete_id=post.athlete_id,
+            athlete_name=members.get(post.athlete_id, "Unknown"),
+            topic=post.topic,
+            points=list(post.points),
+            start_date=post.created_at,
+            edited=post.updated_at > post.created_at,
+        )
+        for post in posts
     ]
+    merged.sort(key=lambda item: item.start_date, reverse=True)
 
+    has_more = len(merged) > limit
+    items = merged[:limit]
     return GroupFeed(
         group_id=group.id,
         group_name=group.name,

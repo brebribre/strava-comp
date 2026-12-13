@@ -300,8 +300,9 @@ def main() -> None:
         carol.cookies.set(settings.session_cookie_name, create_session_token(CAROL_ID))
         anon = TestClient(app)
 
-        check("GET target → 404", alice.get(f"/groups/{group_id}/target").status_code == 404)
-        check("GET progress → 404", alice.get(f"/groups/{group_id}/target/progress").status_code == 404)
+        check("no targets listed", alice.get(f"/groups/{group_id}/targets").json() == [])
+        check("no current progress", alice.get(f"/groups/{group_id}/targets/progress").json() == [])
+        check("unknown target → 404", alice.get(f"/groups/{group_id}/targets/999999").status_code == 404)
 
         print("\napi: set a target")
         payload = {
@@ -310,23 +311,28 @@ def main() -> None:
             "until": (now + timedelta(days=90)).isoformat(),
             "rules": rules.model_dump(mode="json"),
         }
-        r = alice.put(f"/groups/{group_id}/target", json=payload)
-        check("PUT → 200", r.status_code == 200, str(r.json())[:200])
+        r = alice.post(f"/groups/{group_id}/targets", json=payload)
+        check("POST → 201", r.status_code == 201, str(r.json())[:200])
         check("rules round-trip", r.json()["rules"]["sports"]["Run"]["min_distance_km"] == 3)
+        check("defaults to a training target", r.json()["kind"] == "training")
+        tid = r.json()["id"]
+        base = f"/groups/{group_id}/targets/{tid}"
 
-        r = alice.put(f"/groups/{group_id}/target", json={**payload, "count": 5})
-        check("PUT again replaces rather than duplicating", r.status_code == 200 and r.json()["count"] == 5)
+        r = alice.put(base, json={**payload, "count": 5})
+        check("PUT edits in place", r.status_code == 200 and r.json()["count"] == 5 and r.json()["id"] == tid)
+        r = alice.put(base, json={**payload, "kind": "learning"})
+        check("PUT can't change the kind", r.status_code == 200 and r.json()["kind"] == "training")
         with Session(engine) as session:
             count = len(session.exec(select(GroupTarget).where(GroupTarget.group_id == group_id)).all())
         check("still exactly one target row", count == 1)
 
-        check("count=0 rejected", alice.put(f"/groups/{group_id}/target", json={**payload, "count": 0}).status_code == 422)
-        check("unknown period rejected", alice.put(f"/groups/{group_id}/target", json={**payload, "period": "fortnight"}).status_code == 422)
+        check("count=0 rejected", alice.put(base, json={**payload, "count": 0}).status_code == 422)
+        check("unknown period rejected", alice.put(base, json={**payload, "period": "fortnight"}).status_code == 422)
 
-        alice.put(f"/groups/{group_id}/target", json=payload)  # back to 4
+        alice.put(base, json=payload)  # back to 4
 
         print("\napi: progress")
-        r = alice.get(f"/groups/{group_id}/target/progress")
+        r = alice.get(f"{base}/progress")
         check("200", r.status_code == 200)
         data = r.json()
         members = {m["athlete_id"]: m for m in data["members"]}
@@ -344,8 +350,8 @@ def main() -> None:
         check("periods remaining counted", data["periods_remaining"] >= 12, str(data["periods_remaining"]))
 
         print("\napi: over-achievement clamps")
-        alice.put(f"/groups/{group_id}/target", json={**payload, "count": 2})
-        r = alice.get(f"/groups/{group_id}/target/progress")
+        alice.put(base, json={**payload, "count": 2})
+        r = alice.get(f"{base}/progress")
         me = {m["athlete_id"]: m for m in r.json()["members"]}[ALICE_ID]
         check("completed can exceed the target", me["completed"] == 3)
         check("remaining floors at zero", me["remaining"] == 0)
@@ -353,25 +359,25 @@ def main() -> None:
         check("marked complete", me["is_complete"] is True)
 
         print("\napi: expiry")
-        alice.put(f"/groups/{group_id}/target", json={**payload, "until": (now - timedelta(days=1)).isoformat()})
-        r = alice.get(f"/groups/{group_id}/target/progress")
+        alice.put(base, json={**payload, "until": (now - timedelta(days=1)).isoformat()})
+        r = alice.get(f"{base}/progress")
         check("past `until` is flagged expired", r.json()["is_expired"] is True)
         check("expired target reports no periods remaining", r.json()["periods_remaining"] == 0)
 
         print("\napi: start date")
-        alice.put(f"/groups/{group_id}/target", json=payload)
-        r = alice.get(f"/groups/{group_id}/target")
+        alice.put(base, json=payload)
+        r = alice.get(base)
         started = datetime.fromisoformat(r.json()["starts_at"])
         check("an omitted start date defaults to the start of the period",
               started == period_bounds("week", datetime.now(UTC))[0], str(started))
         check("so activities earlier in the period still count",
               {m["athlete_id"]: m for m in
-               alice.get(f"/groups/{group_id}/target/progress").json()["members"]
+               alice.get(f"{base}/progress").json()["members"]
                }[ALICE_ID]["completed"] == 3)
 
         check("until before starts_at rejected",
               alice.put(
-                  f"/groups/{group_id}/target",
+                  base,
                   json={**payload, "starts_at": (now + timedelta(days=100)).isoformat()},
               ).status_code == 422,
               "until is only 90 days out")
@@ -380,44 +386,44 @@ def main() -> None:
         # Every seeded activity sits on this week's Monday; starting the target the next day
         # must discount them even though they are inside the current period.
         alice.put(
-            f"/groups/{group_id}/target",
+            base,
             json={**payload, "starts_at": (week_start + timedelta(days=1)).isoformat()},
         )
-        r = alice.get(f"/groups/{group_id}/target/progress")
+        r = alice.get(f"{base}/progress")
         by_id = {m["athlete_id"]: m for m in r.json()["members"]}
         check("activities before the start date do not count", by_id[ALICE_ID]["completed"] == 0,
               "same period, but an earlier day than starts_at")
 
-        alice.put(f"/groups/{group_id}/target", json={**payload, "starts_at": week_start.isoformat()})
-        r = alice.get(f"/groups/{group_id}/target/progress")
+        alice.put(base, json={**payload, "starts_at": week_start.isoformat()})
+        r = alice.get(f"{base}/progress")
         by_id = {m["athlete_id"]: m for m in r.json()["members"]}
         check("starting at the period start counts them again", by_id[ALICE_ID]["completed"] == 3)
         check("a started target is not pending", r.json()["is_pending"] is False)
 
         alice.put(
-            f"/groups/{group_id}/target",
+            base,
             json={**payload, "starts_at": (now + timedelta(days=2)).isoformat()},
         )
-        r = alice.get(f"/groups/{group_id}/target/progress")
+        r = alice.get(f"{base}/progress")
         check("a future start date is flagged pending", r.json()["is_pending"] is True)
         check("a pending target counts nothing yet",
               all(m["completed"] == 0 for m in r.json()["members"]))
 
         alice.put(
-            f"/groups/{group_id}/target",
+            base,
             json={**payload, "starts_at": (week_start - timedelta(weeks=2)).isoformat()},
         )
-        h = alice.get(f"/groups/{group_id}/target/history", params={"weeks": 6}).json()
+        h = alice.get(f"{base}/history", params={"weeks": 6}).json()
         check("weeks inside the window are in scope", h["weeks"][0]["in_scope"] is True)
         check("weeks before the start date are out of scope", h["weeks"][5]["in_scope"] is False,
               "not failures — the target did not exist yet")
         check("exactly the covered weeks are in scope",
               sum(1 for w in h["weeks"] if w["in_scope"]) == 3, "started two weeks ago")
 
-        alice.put(f"/groups/{group_id}/target", json=payload)
+        alice.put(base, json=payload)
 
         print("\nweekly history")
-        r = alice.get(f"/groups/{group_id}/target/history", params={"weeks": 6})
+        r = alice.get(f"{base}/history", params={"weeks": 6})
         check("200", r.status_code == 200, str(r.json())[:150])
         history = r.json()
         check("newest week first", history["weeks"][0]["is_current"] is True)
@@ -433,16 +439,16 @@ def main() -> None:
         check("older week counted separately",
               all(m["completed"] == 0 for m in history["weeks"][2]["members"]))
 
-        r = alice.put(f"/groups/{group_id}/target", json={**payload, "count": 8, "period": "month"})
-        r = alice.get(f"/groups/{group_id}/target/history", params={"weeks": 4})
+        r = alice.put(base, json={**payload, "count": 8, "period": "month"})
+        r = alice.get(f"{base}/history", params={"weeks": 4})
         check("a monthly target is spread across weeks", r.json()["target_count"] == 2,
               "8 per month ≈ 2 per week")
-        alice.put(f"/groups/{group_id}/target", json=payload)
+        alice.put(base, json=payload)
 
         print("\napi: aggregation and timezones end to end")
         this_week_start, _ = period_bounds("week", now)
         inside = this_week_start + timedelta(hours=12)
-        alice.put(f"/groups/{group_id}/target",
+        alice.put(base,
                   json={**payload, "starts_at": this_week_start.isoformat()})
 
         with Session(engine) as session:
@@ -452,7 +458,7 @@ def main() -> None:
             session.commit()
 
         def bobs_progress() -> int:
-            r = alice.get(f"/groups/{group_id}/target/progress")
+            r = alice.get(f"{base}/progress")
             return {m["athlete_id"]: m for m in r.json()["members"]}[BOB_ID]["completed"]
 
         check("a split session is credited through the API", bobs_progress() == 1,
@@ -484,13 +490,13 @@ def main() -> None:
             bob.utc_offset = None
             session.add(bob)
             session.commit()
-            in_utc = {m.athlete_id: m for m in target_progress(session, group, edge).members}
+            in_utc = {m.athlete_id: m for m in target_progress(session, group, session.get(GroupTarget, tid), edge).members}
 
             bob = session.get(Athlete, BOB_ID)
             bob.utc_offset = 9 * 3600
             session.add(bob)
             session.commit()
-            in_tokyo = {m.athlete_id: m for m in target_progress(session, group, edge).members}
+            in_tokyo = {m.athlete_id: m for m in target_progress(session, group, session.get(GroupTarget, tid), edge).members}
 
         check("at that moment the week has not started in UTC", in_utc[BOB_ID].completed == 0)
         check("but it has in Tokyo, so his week counts", in_tokyo[BOB_ID].completed == 2,
@@ -503,20 +509,32 @@ def main() -> None:
             session.exec(delete(Activity).where(Activity.id.in_([5101, 5102, 5103, 5104])))
             session.commit()
 
-        alice.put(f"/groups/{group_id}/target", json=payload)
+        alice.put(base, json=payload)
 
         print("\napi: access control")
-        check("non-member GET → 403", carol.get(f"/groups/{group_id}/target").status_code == 403)
-        check("non-member PUT → 403", carol.put(f"/groups/{group_id}/target", json=payload).status_code == 403)
-        check("non-member progress → 403", carol.get(f"/groups/{group_id}/target/progress").status_code == 403)
-        check("anonymous → 401", anon.get(f"/groups/{group_id}/target").status_code == 401)
-        check("non-member history → 403",
-              carol.get(f"/groups/{group_id}/target/history").status_code == 403)
+        check("non-member GET → 403", carol.get(base).status_code == 403)
+        check("non-member PUT → 403", carol.put(base, json=payload).status_code == 403)
+        check("non-member POST → 403", carol.post(f"/groups/{group_id}/targets", json=payload).status_code == 403)
+        check("non-member progress → 403", carol.get(f"{base}/progress").status_code == 403)
+        check("anonymous → 401", anon.get(base).status_code == 401)
+        check("non-member history → 403", carol.get(f"{base}/history").status_code == 403)
+
+        print("\napi: a target belongs to its group")
+        with Session(engine) as session:
+            other = Group(name="Other", invite_code="check-target-other", created_by=CAROL_ID)
+            session.add(other)
+            session.commit()
+            session.refresh(other)
+            session.add(GroupMembership(group_id=other.id, athlete_id=CAROL_ID))
+            session.commit()
+            other_id = other.id
+        check("another group's id can't reach it", carol.get(f"/groups/{other_id}/targets/{tid}").status_code == 404)
+        check("nor edit it", carol.put(f"/groups/{other_id}/targets/{tid}", json=payload).status_code == 404)
 
         print("\napi: delete")
-        check("DELETE → 204", alice.delete(f"/groups/{group_id}/target").status_code == 204)
-        check("GET after delete → 404", alice.get(f"/groups/{group_id}/target").status_code == 404)
-        check("second DELETE → 404", alice.delete(f"/groups/{group_id}/target").status_code == 404)
+        check("DELETE → 204", alice.delete(base).status_code == 204)
+        check("GET after delete → 404", alice.get(base).status_code == 404)
+        check("second DELETE → 404", alice.delete(base).status_code == 404)
     finally:
         cleanup()
 

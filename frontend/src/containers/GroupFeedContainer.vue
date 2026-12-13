@@ -1,8 +1,12 @@
 <script setup lang="ts">
+import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
+import LearningComposerContainer from '@/containers/LearningComposerContainer.vue'
+import { useAuth } from '@/hooks/useAuth'
 import { useFormat } from '@/hooks/useFormat'
-import { useGroupFeed } from '@/hooks/useGroupFeed'
+import { useGroupFeed, type LearningEntry } from '@/hooks/useGroupFeed'
+import { useLearningPost, type EditablePost } from '@/hooks/useLearningPost'
 import AppAlert from '@/reusables/AppAlert.vue'
 import AppAvatar from '@/reusables/AppAvatar.vue'
 import AppButton from '@/reusables/AppButton.vue'
@@ -12,12 +16,31 @@ import EmptyState from '@/reusables/EmptyState.vue'
 import RouteMap from '@/reusables/RouteMap.vue'
 import SportIcon from '@/reusables/SportIcon.vue'
 import StatRow from '@/reusables/StatRow.vue'
+import IconLearning from '~icons/material-symbols/school-rounded'
 
 const route = useRoute()
 const router = useRouter()
 const groupId = () => Number(route.params.id)
 
-const { days, isLoading, isLoadingMore, hasMore, error, loadMore } = useGroupFeed(groupId)
+const { athlete } = useAuth()
+const { days, isLoading, isLoadingMore, hasMore, error, loadMore } = useGroupFeed(
+  groupId,
+  () => athlete.value?.athlete_id,
+)
+const { remove, error: postError } = useLearningPost(groupId)
+
+// The composer is open for a new post (null) or for editing one; closed is undefined.
+const composing = ref<EditablePost | null | undefined>(undefined)
+
+function editPost(entry: LearningEntry) {
+  composing.value = { post_id: entry.item.post_id, topic: entry.item.topic, points: entry.item.points }
+}
+
+async function deletePost(entry: LearningEntry) {
+  if (window.confirm(`Delete "${entry.item.topic}"? It will stop counting for this week.`)) {
+    await remove(entry.item.post_id)
+  }
+}
 const { km, duration, elevation, heartrate, time, initials, paceOrSpeed, exerciseSummary } =
   useFormat()
 
@@ -50,14 +73,21 @@ function statsFor(item: {
 
 <template>
   <div class="mx-auto max-w-2xl space-y-4">
+    <header class="flex justify-end">
+      <AppButton variant="secondary" @click="composing = null">
+        <IconLearning class="size-4" /> Share what you learned
+      </AppButton>
+    </header>
+
     <AppAlert v-if="error" tone="error">{{ error }}</AppAlert>
+    <AppAlert v-else-if="postError" tone="error">{{ postError }}</AppAlert>
 
     <SportLoader v-if="isLoading" label="Loading feed…" class="py-12" />
 
     <EmptyState
       v-else-if="!days.length"
       title="Nothing here yet"
-      hint="Activities appear as soon as anyone in the group finishes one."
+      hint="Activities and learning posts appear as soon as anyone in the group shares one."
     />
 
     <template v-else>
@@ -66,9 +96,45 @@ function statsFor(item: {
           {{ day.label }}
         </h2>
 
-                <AppCard
-          v-for="entry in day.entries"
-          :key="entry.item.activity_id"
+        <template v-for="entry in day.entries" :key="entry.key">
+        <AppCard v-if="entry.kind === 'learning'" class="animate-rise">
+          <article class="flex gap-3">
+            <AppAvatar
+              :initials="initials(entry.item.athlete_name)"
+              :color-seed="entry.item.athlete_id"
+            />
+            <div class="min-w-0 flex-1">
+              <header class="flex items-baseline justify-between gap-2">
+                <p class="truncate text-sm font-semibold text-ink">
+                  {{ entry.item.athlete_name }}
+                </p>
+                <time class="shrink-0 text-xs text-ink-subtle">
+                  {{ time(entry.item.start_date) }}<template v-if="entry.item.edited"> · edited</template>
+                </time>
+              </header>
+
+              <p class="mt-0.5 flex items-start gap-1.5 text-sm font-medium text-ink">
+                <IconLearning class="mt-0.5 size-4 shrink-0 text-accent" aria-label="Learning" />
+                <span class="min-w-0 break-words">{{ entry.item.topic }}</span>
+              </p>
+
+              <ul class="mt-2 space-y-1.5 text-sm text-ink-muted">
+                <li v-for="(point, index) in entry.item.points" :key="index" class="flex gap-2">
+                  <span class="shrink-0 text-ink-subtle">•</span>
+                  <span class="min-w-0 whitespace-pre-line break-words">{{ point }}</span>
+                </li>
+              </ul>
+
+              <div v-if="entry.isMine" class="mt-2 -ml-3.5 flex gap-1">
+                <AppButton variant="ghost" @click="editPost(entry)">Edit</AppButton>
+                <AppButton variant="ghost" @click="deletePost(entry)">Delete</AppButton>
+              </div>
+            </div>
+          </article>
+        </AppCard>
+
+        <AppCard
+          v-else
           interactive
           class="animate-rise"
           @click="openActivity(entry.item.activity_id)"
@@ -125,13 +191,20 @@ function statsFor(item: {
             class="mt-4 h-40"
           />
         </AppCard>
+        </template>
       </section>
 
       <div v-if="hasMore" class="pt-2 text-center">
         <AppButton variant="secondary" :loading="isLoadingMore" @click="loadMore">
-          Load older activities
+          Load older posts
         </AppButton>
       </div>
     </template>
   </div>
+
+  <LearningComposerContainer
+    v-if="composing !== undefined"
+    :post="composing ?? undefined"
+    @close="composing = undefined"
+  />
 </template>

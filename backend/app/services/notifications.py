@@ -16,7 +16,6 @@ from app.models import (
     Group,
     GroupIntegration,
     GroupMembership,
-    GroupTarget,
 )
 from app.models.base import utcnow
 from app.schemas.target import TargetRules
@@ -26,6 +25,7 @@ from app.services.target import (
     count_exercises,
     local_start,
     qualifies,
+    training_targets,
 )
 
 logger = logging.getLogger(__name__)
@@ -123,24 +123,29 @@ def caption_for(activity: Activity, athlete: Athlete) -> str:
 
 
 def _should_announce(session: Session, group: Group, activity: Activity) -> bool:
-    """Qualification is the group's own bar; with no target set, everything counts.
+    """Qualification is the group's own bar; with no training target set, everything counts.
 
-    A short session that on its own clears nothing still gets announced when it is the one
-    that tips the day over the bar — otherwise the group would see a target tick up with no
-    message explaining it.
+    A group with several training targets announces an activity that clears any of their
+    bars. A short session that on its own clears nothing still gets announced when it is
+    the one that tips the day over a bar — otherwise the group would see a target tick up
+    with no message explaining it.
     """
-    target = session.get(GroupTarget, group.id)
-    if target is None:
+    targets = training_targets(session, group.id)
+    if not targets:
         return True
 
-    rules = TargetRules.model_validate(target.rules)
-    if qualifies(activity, rules):
-        return True
-
-    # Does the day count for more with this activity in it than without?
-    same_day = _same_local_day(session, activity)
-    without = [other for other in same_day if other.id != activity.id]
-    return count_exercises(same_day, rules) > count_exercises(without, rules)
+    same_day: list[Activity] | None = None
+    for target in targets:
+        rules = TargetRules.model_validate(target.rules)
+        if qualifies(activity, rules):
+            return True
+        # Does the day count for more with this activity in it than without?
+        if same_day is None:
+            same_day = _same_local_day(session, activity)
+        without = [other for other in same_day if other.id != activity.id]
+        if count_exercises(same_day, rules) > count_exercises(without, rules):
+            return True
+    return False
 
 
 def _same_local_day(session: Session, activity: Activity) -> list[Activity]:

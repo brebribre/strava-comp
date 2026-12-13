@@ -2,7 +2,7 @@ from datetime import date, datetime
 
 from pydantic import BaseModel
 
-from app.schemas.target import Period, TargetRules
+from app.schemas.target import Period, TargetKind, TargetRules
 
 
 class PeriodResult(BaseModel):
@@ -36,12 +36,16 @@ class MemberReport(BaseModel):
     best_streak: int
     missed: list[date]
 
-    # Qualifying exercises, counted exactly as the weekly progress counts them.
+    # What counted — qualifying exercises, or learning posts with enough points — counted
+    # exactly as the weekly progress counts them.
     sessions: int
-    # Every activity in the window, qualifying or not: the time actually given to training.
+    # Training: every activity in the window, qualifying or not, and the time given to them.
+    # Learning: every post in the window, with no time.
     activity_count: int
     seconds: int
-    sports: list[SportShare]  # most time first
+    sports: list[SportShare]  # most time first; empty for learning
+    # Learning only: the topics posted, oldest first.
+    topics: list[str] = []
 
     best_period: PeriodResult | None
     periods: list[PeriodResult]  # oldest first
@@ -59,6 +63,10 @@ class ReportResults(BaseModel):
 class TargetReportRead(ReportResults):
     id: int
     group_id: int
+    # Null once the target itself has been deleted; the report stays.
+    target_id: int | None
+    kind: TargetKind
+    name: str | None
     count: int
     period: Period
     starts_at: datetime

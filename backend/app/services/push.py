@@ -26,6 +26,7 @@ from app.services.target import (
     counted_seconds,
     in_window,
     local_start,
+    training_targets,
 )
 
 logger = logging.getLogger(__name__)
@@ -180,8 +181,11 @@ def notify_activity(session: Session, activity_id: int) -> int:
     recipients: set[int] = set()
 
     for group in groups_of(session, athlete.athlete_id):
-        target = session.get(GroupTarget, group.id)
-        if target is None or not reached_today(session, activity, target):
+        # Any of the group's training targets will do; the day claim keeps it to one buzz.
+        if not any(
+            reached_today(session, activity, target)
+            for target in training_targets(session, group.id)
+        ):
             continue
         if not _claim_day(session, athlete.athlete_id, group.id, day):
             continue

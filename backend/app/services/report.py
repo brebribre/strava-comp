@@ -7,9 +7,12 @@ The job is in three parts, each safe to run any number of times:
    their last day before anything is counted.
 2. `announce_pending` posts every saved report that hasn't been posted, to the group's
    Telegram chat and to every member's phone.
-3. `freeze_ended` does step 1 for a single group with no grace, and is called when a
-   target that has already ended is about to be replaced or removed — otherwise setting
-   next year's target on Jan 1 would erase this year's before it was ever reported.
+3. `freeze_ended` does step 1 for a single target with no grace, and is called when a
+   target that has already ended is about to be edited or removed — otherwise an edit in
+   that day would change the terms it is reported against, or a delete erase it.
+
+Training and learning targets share all of it; only what a member's detail lines are made
+of differs (sports and time, or the topics they posted).
 """
 
 import logging
@@ -22,7 +25,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from app.infra import telegram
-from app.models import Activity, Athlete, Group, GroupMembership, GroupTarget, TargetReport
+from app.models import Activity, Athlete, Group, GroupMembership, GroupTarget, LearningPost, TargetReport
 from app.models.base import utcnow
 from app.schemas.report import (
     MemberReport,
@@ -33,10 +36,16 @@ from app.schemas.report import (
 )
 from app.schemas.target import TargetRules
 from app.services.target import (
-    count_exercises,
+    LEARNING,
+    REPORT_GRACE,
+    Item,
+    count_items,
     counted_seconds,
+    fetch_items,
     in_window,
-    local_start,
+    label,
+    local_time,
+    owner_of,
     period_bounds,
 )
 
@@ -44,7 +53,7 @@ logger = logging.getLogger(__name__)
 
 # How long after a target's end the report waits before freezing. A day covers Strava
 # uploads made the morning after, and the whole of Dec 31 everywhere on Earth.
-GRACE = timedelta(hours=24)
+GRACE = REPORT_GRACE
 
 
 # ── Computing ────────────────────────────────────────────────────────────────
@@ -91,26 +100,13 @@ def build_results(session: Session, group: Group, target: GroupTarget) -> Report
     ).all()
     member_ids = [athlete.athlete_id for _, athlete in memberships]
 
-    activities: list[Activity] = []
-    if member_ids:
-        # A day either side, so each athlete's local first and last day are both covered;
-        # `in_window` then cuts the exact edges on their own clock.
-        activities = list(
-            session.exec(
-                select(Activity).where(
-                    Activity.owner_id.in_(member_ids),
-                    Activity.start_date >= target.starts_at - timedelta(days=1),
-                    Activity.start_date <= target.until + timedelta(days=1),
-                )
-            ).all()
-        )
-
-    grouped: dict[tuple[int, date], list[Activity]] = defaultdict(list)
-    for activity in activities:
-        if not in_window(activity, target):
+    grouped: dict[tuple[int, date], list[Item]] = defaultdict(list)
+    # `in_window` cuts the exact edges on each member's own clock.
+    for item in fetch_items(session, target, member_ids, target.starts_at, target.until):
+        if not in_window(item, target):
             continue
-        period_start, _ = period_bounds(target.period, local_start(activity))
-        grouped[(activity.owner_id, period_start.date())].append(activity)
+        period_start, _ = period_bounds(target.period, local_time(item))
+        grouped[(owner_of(item), period_start.date())].append(item)
 
     members: list[MemberReport] = []
     for membership, athlete in memberships:
@@ -120,14 +116,17 @@ def build_results(session: Session, group: Group, target: GroupTarget) -> Report
             # Joined after the target ended: there is nothing to report on.
             continue
 
-        counts = {start: count_exercises(grouped.get((athlete.athlete_id, start), []), rules) for start in mine}
+        counts = {start: count_items(target, grouped.get((athlete.athlete_id, start), []), rules) for start in mine}
         periods = [
             PeriodResult(start=start, count=n, hit=n >= target.count) for start, n in counts.items()
         ]
         done = [item for start in mine for item in grouped.get((athlete.athlete_id, start), [])]
 
+        activities = [item for item in done if isinstance(item, Activity)]
+        posts = sorted((item for item in done if isinstance(item, LearningPost)), key=local_time)
+
         by_sport: dict[str, list[Activity]] = defaultdict(list)
-        for item in done:
+        for item in activities:
             by_sport[item.sport_type or "Workout"].append(item)
         sports = sorted(
             (
@@ -156,8 +155,9 @@ def build_results(session: Session, group: Group, target: GroupTarget) -> Report
                 missed=[period.start for period in periods if not period.hit],
                 sessions=sum(period.count for period in periods),
                 activity_count=len(done),
-                seconds=sum(counted_seconds(item) for item in done),
+                seconds=sum(counted_seconds(item) for item in activities),
                 sports=sports,
+                topics=[post.topic for post in posts],
                 best_period=best if best.count > 0 else None,
                 periods=periods,
             )
@@ -189,7 +189,7 @@ def _exists(session: Session, target: GroupTarget) -> bool:
     return (
         session.exec(
             select(TargetReport.id).where(
-                TargetReport.group_id == target.group_id,
+                TargetReport.target_id == target.id,
                 TargetReport.starts_at == target.starts_at,
                 TargetReport.until == target.until,
             )
@@ -209,6 +209,9 @@ def _freeze(session: Session, target: GroupTarget) -> TargetReport | None:
     results = build_results(session, group, target)
     report = TargetReport(
         group_id=target.group_id,
+        target_id=target.id,
+        kind=target.kind,
+        name=target.name,
         count=target.count,
         period=target.period,
         starts_at=target.starts_at,
@@ -223,19 +226,18 @@ def _freeze(session: Session, target: GroupTarget) -> TargetReport | None:
         session.rollback()
         return None
     session.refresh(report)
-    logger.info("froze final report %s for group %s", report.id, target.group_id)
+    logger.info("froze final report %s for target %s", report.id, target.id)
     return report
 
 
-def freeze_ended(session: Session, group_id: int, now: datetime | None = None) -> TargetReport | None:
-    """Freeze the group's target now, without the grace period, if it has already ended.
+def freeze_ended(session: Session, target: GroupTarget, now: datetime | None = None) -> TargetReport | None:
+    """Freeze this target now, without the grace period, if it has already ended.
 
-    For the moment just before that target is replaced or deleted. A target that is still
-    running is being edited, not finished, and gets no report.
+    For the moment just before that target is edited or deleted. A target that is still
+    running is being adjusted, not finished, and gets no report.
     """
     now = now or utcnow()
-    target = session.get(GroupTarget, group_id)
-    if target is None or now <= target.until:
+    if now <= target.until:
         return None
     return _freeze(session, target)
 
@@ -254,6 +256,9 @@ def to_read(report: TargetReport) -> TargetReportRead:
     return TargetReportRead(
         id=report.id,
         group_id=report.group_id,
+        target_id=report.target_id,
+        kind=report.kind,
+        name=report.name,
         count=report.count,
         period=report.period,
         starts_at=report.starts_at,
@@ -270,7 +275,7 @@ def list_reports(session: Session, group_id: int) -> list[TargetReportRead]:
     reports = session.exec(
         select(TargetReport)
         .where(TargetReport.group_id == group_id)
-        .order_by(TargetReport.until.desc())
+        .order_by(TargetReport.until.desc(), TargetReport.id.desc())
     ).all()
     return [to_read(report) for report in reports]
 
@@ -282,15 +287,29 @@ def _unit(period: str, n: int) -> str:
     return f"{period}{'' if n == 1 else 's'}"
 
 
+def _distinct(report: TargetReportRead) -> bool:
+    """Does the report need saying which target it is? Not for a plain training target —
+    the kind every group had before there were others, whose message stays as it was."""
+    return report.kind == LEARNING or bool(report.name)
+
+
+def _what(report: TargetReportRead, n: int) -> str:
+    noun = "post" if report.kind == LEARNING else "session"
+    return f"{n} {noun}{'' if n == 1 else 's'}"
+
+
 def caption_for(report: TargetReportRead) -> str:
     """The text under the image in Telegram: the standings, readable without the picture."""
     window = f"{report.starts_at:%b %-d} – {report.until:%b %-d, %Y}"
-    lines = [f"Final report · {report.group_name}", window, ""]
+    title = f"Final report · {report.group_name}"
+    if _distinct(report):
+        title += f" · {label(report.kind, report.name)}"
+    lines = [title, window, ""]
     for member in report.members:
         lines.append(
             f"{member.rank}. {member.name} — {member.periods_hit}/{member.periods_in_scope} "
             f"{_unit(report.period, member.periods_in_scope)} ({round(member.hit_rate * 100)}%), "
-            f"{member.sessions} sessions"
+            f"{_what(report, member.sessions)}"
         )
     lines += ["", f"Together: {round(report.group_hit_rate * 100)}% of {report.period}s hit"]
     return "\n".join(lines)
@@ -305,7 +324,11 @@ def push_payload(report: TargetReportRead) -> dict:
         else "See how everyone did."
     )
     return {
-        "title": f"{report.group_name}: the final report is in",
+        "title": (
+            f"{report.group_name}: the {label(report.kind, report.name)} report is in"
+            if _distinct(report)
+            else f"{report.group_name}: the final report is in"
+        ),
         "body": body,
         "url": f"/groups/{report.group_id}/summary",
     }
@@ -370,33 +393,42 @@ def run(session: Session, now: datetime | None = None) -> int:
     return announce_pending(session)
 
 
-def preview(session: Session, group_id: int, out_dir: Path) -> Path:
-    """Write the report the group's current target would get, without saving or sending.
+def preview(session: Session, group_id: int, out_dir: Path, target_id: int | None = None) -> list[Path]:
+    """Write the report each of the group's targets would get, without saving or sending.
 
-    Works on a target that is still running too, which is how the report is checked before
-    the real one is due.
+    Works on targets that are still running too, which is how a report is checked before
+    the real one is due. Pass `target_id` for just one.
     """
-    target = session.get(GroupTarget, group_id)
     group = session.get(Group, group_id)
-    if target is None or group is None:
-        raise LookupError(f"group {group_id} has no target")
+    if group is None:
+        raise LookupError(f"no group {group_id}")
+    targets = session.exec(select(GroupTarget).where(GroupTarget.group_id == group_id)).all()
+    if target_id is not None:
+        targets = [target for target in targets if target.id == target_id]
+    if not targets:
+        raise LookupError(f"group {group_id} has no such target")
 
-    transient = TargetReport(
-        id=0,
-        group_id=group_id,
-        count=target.count,
-        period=target.period,
-        starts_at=target.starts_at,
-        until=target.until,
-        rules=target.rules,
-        results=build_results(session, group, target).model_dump(mode="json"),
-        created_at=utcnow(),
-    )
-    read, image, caption = _render(transient)
     out_dir.mkdir(parents=True, exist_ok=True)
-    image_path = out_dir / f"report-group-{group_id}.png"
-    image_path.write_bytes(image)
-    (out_dir / f"report-group-{group_id}.txt").write_text(
-        f"{caption}\n\n--- push ---\n{push_payload(read)}\n"
-    )
-    return image_path
+    written: list[Path] = []
+    for target in targets:
+        transient = TargetReport(
+            id=0,
+            group_id=group_id,
+            target_id=target.id,
+            kind=target.kind,
+            name=target.name,
+            count=target.count,
+            period=target.period,
+            starts_at=target.starts_at,
+            until=target.until,
+            rules=target.rules,
+            results=build_results(session, group, target).model_dump(mode="json"),
+            created_at=utcnow(),
+        )
+        read, image, caption = _render(transient)
+        stem = f"report-group-{group_id}-target-{target.id}"
+        image_path = out_dir / f"{stem}.png"
+        image_path.write_bytes(image)
+        (out_dir / f"{stem}.txt").write_text(f"{caption}\n\n--- push ---\n{push_payload(read)}\n")
+        written.append(image_path)
+    return written

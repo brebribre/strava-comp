@@ -1,4 +1,4 @@
-"""Write the final report a group's current target would get, without saving or sending.
+"""Write the final report each of a group's targets would get, without saving or sending.
 
 Run with:  .venv/bin/python -m scripts.preview_report <group_id> [out_dir]
 
@@ -21,8 +21,9 @@ def main() -> None:
     group_id = int(sys.argv[1])
     out_dir = Path(sys.argv[2]) if len(sys.argv) > 2 else Path("report-preview")
     with Session(engine) as session:
-        image = preview(session, group_id, out_dir)
-    print(f"wrote {image} and its caption next to it")
+        images = preview(session, group_id, out_dir)
+    for image in images:
+        print(f"wrote {image} and its caption next to it")
 
 
 if __name__ == "__main__":

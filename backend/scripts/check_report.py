@@ -15,12 +15,12 @@ from sqlmodel import Session, delete, select
 from app.config import get_settings
 from app.infra.db import engine
 from app.main import app
-from app.models import Activity, Athlete, Group, GroupMembership, GroupTarget, TargetReport
-from app.schemas.target import TargetWrite
+from app.models import Activity, Athlete, Group, GroupMembership, GroupTarget, LearningPost, TargetReport
+from app.schemas.target import TargetRules, TargetWrite
 from app.services import report as report_service
 from app.services.report_card import render_report_card
 from app.services.session import create_session_token
-from app.services.target import upsert_target
+from app.services.target import create_target, delete_target, update_target
 
 ALICE_ID = 999_000_601  # UTC
 BOB_ID = 999_000_602  # Tokyo, UTC+9
@@ -44,7 +44,7 @@ def cleanup() -> None:
     with Session(engine) as session:
         ids = [g.id for g in session.exec(select(Group).where(Group.created_by.in_(SEEDED))).all()]
         if ids:
-            # Targets, memberships and reports cascade with the group.
+            # Targets, memberships, posts and reports cascade with the group.
             session.exec(delete(Group).where(Group.id.in_(ids)))
         session.exec(delete(Activity).where(Activity.owner_id.in_(SEEDED)))
         session.exec(delete(Athlete).where(Athlete.athlete_id.in_(SEEDED)))
@@ -162,7 +162,8 @@ def main() -> None:
     try:
         with Session(engine) as session:
             group = session.get(Group, group_id)
-            target = session.get(GroupTarget, group_id)
+            target = session.exec(select(GroupTarget).where(GroupTarget.group_id == group_id)).one()
+            target_id = target.id
 
             print("\nperiods")
             starts = report_service.period_starts(target)
@@ -238,36 +239,89 @@ def main() -> None:
             png = render_report_card(stored)
             check("renders a PNG", png[:4] == b"\x89PNG", f"{len(png)} bytes")
 
-            print("\nreplacing an ended target")
+            print("\ntwo targets sharing a window")
             session.delete(report)
             session.commit()
-            upsert_target(
+            learning = create_target(
                 session,
                 group_id,
-                TargetWrite(
-                    count=3,
-                    period="week",
-                    starts_at=datetime(2027, 1, 4, tzinfo=UTC),
-                    until=datetime(2027, 6, 30, tzinfo=UTC),
-                ),
+                TargetWrite(kind="learning", count=1, period="week", starts_at=STARTS, until=UNTIL),
+            )
+            # Alice posts in two weeks; one post is too thin to count.
+            for days_in, points in ((1, ["a", "b", "c"]), (8, ["a", "b", "c", "d"]), (15, ["only one"])):
+                at = STARTS + timedelta(days=days_in, hours=9)
+                session.add(
+                    LearningPost(
+                        group_id=group_id,
+                        athlete_id=ALICE_ID,
+                        topic=f"Topic {days_in}",
+                        points=points,
+                        local_at=at.replace(tzinfo=None),
+                        created_at=at,
+                        updated_at=at,
+                    )
+                )
+            session.commit()
+            both = [r for r in report_service.freeze_due(session, UNTIL + timedelta(hours=25)) if r.group_id == group_id]
+            check("each target gets its own report", sorted(r.kind for r in both) == ["learning", "training"])
+            learned = report_service.to_read(next(r for r in both if r.kind == "learning"))
+            alice_l = next(m for m in learned.members if m.name == "Alice")
+            check("learning counts posts with enough points", alice_l.periods_hit == 2 and alice_l.sessions == 2)
+            check("and lists every topic posted", alice_l.topics == ["Topic 1", "Topic 8", "Topic 15"])
+            check("learning report has no time or sports", alice_l.seconds == 0 and alice_l.sports == [])
+            check("learning caption says posts", "2 posts" in report_service.caption_for(learned))
+            check("learning card renders", render_report_card(learned)[:4] == b"\x89PNG")
+            for r in both:
+                session.delete(r)
+            session.commit()
+            delete_target(session, session.get(GroupTarget, learning.id))
+            session.exec(delete(TargetReport).where(TargetReport.group_id == group_id))
+            session.commit()
+
+            print("\nediting or deleting an ended target")
+            target = session.get(GroupTarget, target_id)
+            update_target(
+                session,
+                target,
+                TargetWrite(count=3, period="week", starts_at=STARTS, until=datetime(2027, 6, 30, tzinfo=UTC)),
             )
             kept = session.exec(select(TargetReport).where(TargetReport.group_id == group_id)).all()
-            check("the old target's report is saved before it is overwritten", len(kept) == 1)
-            check("with the old terms", kept[0].count == 2 and kept[0].until == UNTIL)
-            upsert_target(
+            check("the old terms' report is saved before an edit", len(kept) == 1)
+            check("with the old terms", kept[0].count == 2 and kept[0].until == UNTIL and kept[0].target_id == target_id)
+            update_target(
                 session,
-                group_id,
-                TargetWrite(
-                    count=4,
-                    period="week",
-                    starts_at=datetime(2027, 1, 4, tzinfo=UTC),
-                    until=datetime(2027, 6, 30, tzinfo=UTC),
-                ),
+                session.get(GroupTarget, target_id),
+                TargetWrite(count=4, period="week", starts_at=STARTS, until=datetime(2027, 6, 30, tzinfo=UTC)),
             )
             check(
                 "editing a running target makes no report",
                 len(session.exec(select(TargetReport).where(TargetReport.group_id == group_id)).all()) == 1,
             )
+            create_target(
+                session,
+                group_id,
+                TargetWrite(count=1, period="week", starts_at=datetime(2027, 1, 4, tzinfo=UTC), until=datetime(2027, 3, 1, tzinfo=UTC)),
+            )
+            check(
+                "adding another target leaves the first alone",
+                len(session.exec(select(GroupTarget).where(GroupTarget.group_id == group_id)).all()) == 2,
+            )
+            session.exec(delete(TargetReport).where(TargetReport.group_id == group_id))
+            session.commit()
+            ended = create_target(
+                session,
+                group_id,
+                TargetWrite(
+                    count=2,
+                    period="week",
+                    starts_at=STARTS,
+                    until=UNTIL,
+                    rules=TargetRules(default_min_minutes=45),
+                ),
+            )
+            delete_target(session, ended)
+            kept = session.exec(select(TargetReport).where(TargetReport.group_id == group_id)).all()
+            check("deleting an ended target keeps its report", len(kept) == 1 and kept[0].target_id is None)
 
         print("\napi")
         alice_client = TestClient(app)
@@ -280,7 +334,10 @@ def main() -> None:
         body = response.json()[0]
         check(
             "response carries the terms and the ranking",
-            body["count"] == 2 and body["members"][0]["name"] == "Dave" and body["rules"]["default_min_minutes"] == 45,
+            body["count"] == 2
+            and body["kind"] == "training"
+            and body["members"][0]["name"] == "Dave"
+            and body["rules"]["default_min_minutes"] == 45,
         )
         check("non-members get 403", carol_client.get(f"/groups/{group_id}/reports").status_code == 403)
 

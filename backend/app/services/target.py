@@ -1,13 +1,20 @@
-"""Group training targets: storage, qualification rules, and progress."""
+"""Group targets: storage, what counts, and progress.
+
+A group can hold several targets at once. A training target counts Strava activities
+against per-sport bars; a learning target counts the learning posts made in the group.
+Both are measured the same way — per period, on each member's own clock, inside the
+target's window — which is why everything below works on "items" and only `count_items`
+and `fetch_items` care which kind a target is.
+"""
 
 from calendar import monthrange
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from datetime import UTC, date, datetime, time, timedelta
 
 from sqlmodel import Session, select
 
-from app.models import Activity, Athlete, Group, GroupMembership, GroupTarget
+from app.models import Activity, Athlete, Group, GroupMembership, GroupTarget, LearningPost
 from app.models.base import utcnow
 from app.schemas.target import (
     MemberProgress,
@@ -21,14 +28,50 @@ from app.schemas.target import (
 )
 from app.services.errors import GroupNotFound
 
+TRAINING = "training"
+LEARNING = "learning"
 
-def get_target(session: Session, group_id: int) -> GroupTarget | None:
-    return session.get(GroupTarget, group_id)
+# How long after a target's end its final report waits before freezing. Until then the
+# target is still shown, saying the report is on its way.
+REPORT_GRACE = timedelta(hours=24)
+
+Item = Activity | LearningPost
+
+
+# ── Storage ──────────────────────────────────────────────────────────────────
+
+
+def list_targets(session: Session, group_id: int) -> list[GroupTarget]:
+    """Every target of the group, training first, then oldest first."""
+    targets = session.exec(
+        select(GroupTarget)
+        .where(GroupTarget.group_id == group_id)
+        .order_by(GroupTarget.starts_at, GroupTarget.id)
+    ).all()
+    return sorted(targets, key=lambda target: target.kind != TRAINING)
+
+
+def training_targets(session: Session, group_id: int) -> list[GroupTarget]:
+    return [target for target in list_targets(session, group_id) if target.kind == TRAINING]
+
+
+def get_target(session: Session, group_id: int, target_id: int) -> GroupTarget | None:
+    """The target, if it belongs to this group — ids are global, groups are not."""
+    target = session.get(GroupTarget, target_id)
+    return target if target is not None and target.group_id == group_id else None
+
+
+def label(kind: str, name: str | None) -> str:
+    """What to call a target in a message: its name, or its kind when it has none."""
+    return name or ("Learning" if kind == LEARNING else "Training")
 
 
 def to_read(target: GroupTarget) -> TargetRead:
     return TargetRead(
+        id=target.id,
         group_id=target.group_id,
+        kind=target.kind,
+        name=target.name,
         count=target.count,
         period=target.period,
         starts_at=target.starts_at,
@@ -39,60 +82,66 @@ def to_read(target: GroupTarget) -> TargetRead:
     )
 
 
-def upsert_target(session: Session, group_id: int, data: TargetWrite) -> GroupTarget:
-    """Create or replace the group's target. One target per group, so this is a replace."""
-    if session.get(Group, group_id) is None:
-        raise GroupNotFound(f"no group {group_id}")
-
+def _default_start(data: TargetWrite) -> datetime:
     # An omitted start date means "this period" rather than "this instant" — a weekly target
     # set on Wednesday should still credit Monday's session.
-    starts_at = data.starts_at or period_bounds(data.period, utcnow())[0]
+    return data.starts_at or period_bounds(data.period, utcnow())[0]
 
-    _keep_finished(session, group_id)
-    target = session.get(GroupTarget, group_id)
-    if target is None:
-        target = GroupTarget(
-            group_id=group_id,
-            count=data.count,
-            period=data.period,
-            starts_at=starts_at,
-            until=data.until,
-            rules=data.rules.model_dump(),
-        )
-    else:
-        target.count = data.count
-        target.period = data.period
-        target.starts_at = starts_at
-        target.until = data.until
-        target.rules = data.rules.model_dump()
-        target.updated_at = utcnow()
 
+def create_target(session: Session, group_id: int, data: TargetWrite) -> GroupTarget:
+    if session.get(Group, group_id) is None:
+        raise GroupNotFound(f"no group {group_id}")
+    target = GroupTarget(
+        group_id=group_id,
+        kind=data.kind,
+        name=data.name,
+        count=data.count,
+        period=data.period,
+        starts_at=_default_start(data),
+        until=data.until,
+        rules=data.rules.model_dump(),
+    )
     session.add(target)
     session.commit()
     session.refresh(target)
     return target
 
 
-def _keep_finished(session: Session, group_id: int) -> None:
-    """Save the report of a target that has ended, before it is overwritten or removed.
+def update_target(session: Session, target: GroupTarget, data: TargetWrite) -> GroupTarget:
+    """Change a target's terms. Its kind stays what it was created as."""
+    _keep_finished(session, target)
+    target.name = data.name
+    target.count = data.count
+    target.period = data.period
+    target.starts_at = _default_start(data)
+    target.until = data.until
+    target.rules = data.rules.model_dump()
+    target.updated_at = utcnow()
+    session.add(target)
+    session.commit()
+    session.refresh(target)
+    return target
 
-    The report job waits a day after a target ends, but the next target can be set the
-    morning after — and with one target row per group, that would erase the old one before
-    its report was ever made. Imported here because the report service builds on this one.
+
+def _keep_finished(session: Session, target: GroupTarget) -> None:
+    """Save the report of a target that has ended, before it is edited or removed.
+
+    The report job waits a day after a target ends, and an edit in that day would otherwise
+    change the terms the report is made against, or a delete erase it entirely. Imported
+    here because the report service builds on this one.
     """
     from app.services.report import freeze_ended
 
-    freeze_ended(session, group_id)
+    freeze_ended(session, target)
 
 
-def delete_target(session: Session, group_id: int) -> bool:
-    _keep_finished(session, group_id)
-    target = session.get(GroupTarget, group_id)
-    if target is None:
-        return False
+def delete_target(session: Session, target: GroupTarget) -> None:
+    _keep_finished(session, target)
     session.delete(target)
     session.commit()
-    return True
+
+
+# ── What counts ──────────────────────────────────────────────────────────────
 
 
 def meets_rule(rules: TargetRules, sport: str | None, minutes: float, km: float) -> bool:
@@ -237,6 +286,67 @@ def count_exercises(activities: Iterable[Activity], rules: TargetRules) -> int:
     return total
 
 
+def local_time(item: Item) -> datetime:
+    """When this happened on its author's own clock, naive."""
+    if isinstance(item, LearningPost):
+        return item.local_at
+    return local_start(item)
+
+
+def owner_of(item: Item) -> int:
+    return item.athlete_id if isinstance(item, LearningPost) else item.owner_id
+
+
+def counts_as_post(post: LearningPost, rules: TargetRules) -> bool:
+    """A learning post counts when it has as many points as the target asks for."""
+    return len(post.points) >= rules.min_points
+
+
+def count_items(target: GroupTarget, items: Sequence[Item], rules: TargetRules) -> int:
+    """What these items are worth against this target.
+
+    Training aggregates per local day (see `count_exercises`). Learning is simpler: every
+    post with enough points is one — two posts in a day were two things learned.
+    """
+    if target.kind == LEARNING:
+        return sum(1 for item in items if isinstance(item, LearningPost) and counts_as_post(item, rules))
+    return count_exercises([item for item in items if isinstance(item, Activity)], rules)
+
+
+def fetch_items(
+    session: Session, target: GroupTarget, member_ids: list[int], start: datetime, end: datetime
+) -> list[Item]:
+    """What this target counts, by these members, between `start` and `end` (UTC instants).
+
+    Widened by a day either side so each member's own local edges are covered; callers cut
+    the exact edges on the member's clock. Learning posts count only in the group they
+    were posted to; activities count in every group their athlete is in.
+    """
+    if not member_ids:
+        return []
+    lower, upper = start - timedelta(days=1), end + timedelta(days=1)
+    if target.kind == LEARNING:
+        return list(
+            session.exec(
+                select(LearningPost).where(
+                    LearningPost.group_id == target.group_id,
+                    LearningPost.athlete_id.in_(member_ids),
+                    LearningPost.created_at >= lower,
+                    LearningPost.created_at < upper,
+                )
+            ).all()
+        )
+    return list(
+        session.exec(
+            select(Activity).where(
+                Activity.owner_id.in_(member_ids),
+                Activity.start_date >= lower,
+                Activity.start_date < upper,
+            )
+        ).all()
+    )
+
+
 def period_bounds(period: str, now: datetime) -> tuple[datetime, datetime]:
     """Start (inclusive) and end (exclusive) of the period containing `now`.
 
@@ -279,30 +389,30 @@ def _periods_remaining(period: str, period_end: datetime, until: datetime) -> in
     return remaining
 
 
-def started(activity: Activity, target: GroupTarget) -> bool:
-    """Is this activity inside the target's window?
+def started(item: Item, target: GroupTarget) -> bool:
+    """Is this item inside the target's window?
 
     The start date is compared as a *calendar date* on the athlete's own clock, not as an
     instant. A target starting "Aug 24" is picked from a date field and means the day, so
     for a brother in Tokyo it has to mean his Aug 24 — comparing instants would put UTC
     midnight nine hours into his morning and quietly drop the session he did before it.
     """
-    if activity.start_date is None:
+    if isinstance(item, Activity) and item.start_date is None:
         return False
-    return local_start(activity).date() >= target.starts_at.astimezone(UTC).date()
+    return local_time(item).date() >= target.starts_at.astimezone(UTC).date()
 
 
-def in_window(activity: Activity, target: GroupTarget) -> bool:
-    """Has the target started, and not yet ended, for this activity?
+def in_window(item: Item, target: GroupTarget) -> bool:
+    """Has the target started, and not yet ended, for this item?
 
     The end is the mirror of `started`: a calendar date on the athlete's own clock. A target
     "until Dec 31" ends with everyone's Dec 31, so a session on Jan 1 — even one that is
     still Dec 31 in UTC — falls outside it, and a last week that straddles the end date
     only collects what happened before it.
     """
-    if not started(activity, target):
+    if not started(item, target):
         return False
-    return local_start(activity).date() <= target.until.astimezone(UTC).date()
+    return local_time(item).date() <= target.until.astimezone(UTC).date()
 
 
 def _local_now(now: datetime, athlete: Athlete) -> datetime:
@@ -310,54 +420,46 @@ def _local_now(now: datetime, athlete: Athlete) -> datetime:
     return now.astimezone(UTC).replace(tzinfo=None) + timedelta(seconds=athlete.utc_offset or 0)
 
 
-def target_progress(session: Session, group: Group, now: datetime | None = None) -> TargetProgress:
-    now = now or datetime.now(UTC)
+def _members(session: Session, group_id: int) -> list[Athlete]:
+    return list(
+        session.exec(
+            select(Athlete)
+            .join(GroupMembership, GroupMembership.athlete_id == Athlete.athlete_id)
+            .where(GroupMembership.group_id == group_id)
+            .order_by(GroupMembership.joined_at)
+        ).all()
+    )
 
-    target = session.get(GroupTarget, group.id)
-    if target is None:
-        raise LookupError(f"group {group.id} has no target")
+
+def target_progress(
+    session: Session, group: Group, target: GroupTarget, now: datetime | None = None
+) -> TargetProgress:
+    now = now or datetime.now(UTC)
 
     rules = TargetRules.model_validate(target.rules)
     period_start, period_end = period_bounds(target.period, now)
 
-    members = session.exec(
-        select(Athlete)
-        .join(GroupMembership, GroupMembership.athlete_id == Athlete.athlete_id)
-        .where(GroupMembership.group_id == group.id)
-        .order_by(GroupMembership.joined_at)
-    ).all()
-
+    members = _members(session, group.id)
     completed: dict[int, int] = {athlete.athlete_id: 0 for athlete in members}
-    if members:
-        # Each member's period runs on their own clock, so the query fetches a window wide
-        # enough to cover every timezone and the exact edges are cut per member below.
-        activities = session.exec(
-            select(Activity).where(
-                Activity.owner_id.in_(list(completed)),
-                Activity.start_date >= period_start - timedelta(days=1),
-                Activity.start_date < period_end + timedelta(days=1),
-            )
-        ).all()
 
-        by_owner: dict[int, list[Activity]] = defaultdict(list)
-        for activity in activities:
-            by_owner[activity.owner_id].append(activity)
+    # Each member's period runs on their own clock, so the fetch covers every timezone and
+    # the exact edges are cut per member below.
+    by_owner: dict[int, list[Item]] = defaultdict(list)
+    for item in fetch_items(session, target, list(completed), period_start, period_end):
+        by_owner[owner_of(item)].append(item)
 
-        for athlete in members:
-            local_start_bound, local_end_bound = period_bounds(
-                target.period, _local_now(now, athlete)
-            )
-            mine = [
-                activity
-                for activity in by_owner.get(athlete.athlete_id, [])
-                # A target that starts mid-period only counts from its start date, so
-                # yesterday's session isn't credited to a target created today.
-                if in_window(activity, target)
-                and local_start_bound <= local_start(activity) < local_end_bound
-            ]
-            # Counting happens in Python, not SQL: the rules are per-sport, OR'd across
-            # thresholds, and now aggregate per day, which no readable query would express.
-            completed[athlete.athlete_id] = count_exercises(mine, rules)
+    for athlete in members:
+        local_start_bound, local_end_bound = period_bounds(target.period, _local_now(now, athlete))
+        mine = [
+            item
+            for item in by_owner.get(athlete.athlete_id, [])
+            # A target that starts mid-period only counts from its start date, so
+            # yesterday's session isn't credited to a target created today.
+            if in_window(item, target) and local_start_bound <= local_time(item) < local_end_bound
+        ]
+        # Counting happens in Python, not SQL: the rules are per-sport, OR'd across
+        # thresholds, and aggregate per day, which no readable query would express.
+        completed[athlete.athlete_id] = count_items(target, mine, rules)
 
     progress = [
         MemberProgress(
@@ -387,8 +489,26 @@ def target_progress(session: Session, group: Group, now: datetime | None = None)
     )
 
 
+def current_progress(session: Session, group: Group, now: datetime | None = None) -> list[TargetProgress]:
+    """Progress on every target worth showing: running, upcoming, or just ended.
+
+    A target that ended stays until its final report is due, so the page can say the report
+    is on its way; after that the report takes its place.
+    """
+    now = now or datetime.now(UTC)
+    return [
+        target_progress(session, group, target, now)
+        for target in list_targets(session, group.id)
+        if now <= target.until + REPORT_GRACE
+    ]
+
+
 def target_history(
-    session: Session, group: Group, weeks: int = 12, now: datetime | None = None
+    session: Session,
+    group: Group,
+    target: GroupTarget,
+    weeks: int = 12,
+    now: datetime | None = None,
 ) -> TargetHistory:
     """Week-by-week counts for every member, newest first.
 
@@ -396,10 +516,6 @@ def target_history(
     people actually plan around, and a monthly target still reads sensibly as a weekly bar.
     """
     now = now or datetime.now(UTC)
-
-    target = session.get(GroupTarget, group.id)
-    if target is None:
-        raise LookupError(f"group {group.id} has no target")
 
     rules = TargetRules.model_validate(target.rules)
     # A monthly or yearly target is spread across the weeks it covers, so the bar means
@@ -410,39 +526,22 @@ def target_history(
         "year": max(round(target.count / 52), 1),
     }[target.period]
 
-    members = session.exec(
-        select(Athlete)
-        .join(GroupMembership, GroupMembership.athlete_id == Athlete.athlete_id)
-        .where(GroupMembership.group_id == group.id)
-        .order_by(GroupMembership.joined_at)
-    ).all()
+    members = _members(session, group.id)
     member_ids = [athlete.athlete_id for athlete in members]
 
     current_start, current_end = period_bounds("week", now)
     earliest = current_start - timedelta(weeks=weeks - 1)
 
-    activities = []
-    if member_ids:
-        # A day either side, so an activity that is late Sunday in UTC but Monday locally
-        # (or the reverse) still lands in the week its athlete lived through.
-        activities = session.exec(
-            select(Activity).where(
-                Activity.owner_id.in_(member_ids),
-                Activity.start_date >= earliest - timedelta(days=1),
-                Activity.start_date < current_end + timedelta(days=1),
-            )
-        ).all()
-
     # Weeks are keyed by local calendar date: the athlete's own Monday, not UTC's. Bucketing
     # first and counting per bucket is what lets a day's activities add up.
-    grouped: dict[tuple[int, date], list[Activity]] = defaultdict(list)
-    for activity in activities:
-        if not in_window(activity, target):
+    grouped: dict[tuple[int, date], list[Item]] = defaultdict(list)
+    for item in fetch_items(session, target, member_ids, earliest, current_end):
+        if not in_window(item, target):
             continue
-        local_week_start, _ = period_bounds("week", local_start(activity))
-        grouped[(activity.owner_id, local_week_start.date())].append(activity)
+        local_week_start, _ = period_bounds("week", local_time(item))
+        grouped[(owner_of(item), local_week_start.date())].append(item)
 
-    counts = {key: count_exercises(items, rules) for key, items in grouped.items()}
+    counts = {key: count_items(target, items, rules) for key, items in grouped.items()}
 
     out: list[TargetWeek] = []
     for index in range(weeks):
@@ -473,6 +572,7 @@ def target_history(
         )
 
     return TargetHistory(
+        target_id=target.id,
         group_id=group.id,
         group_name=group.name,
         target_count=per_week,

@@ -75,6 +75,16 @@ const router = createRouter({
                 {
                   path: 'target',
                   name: 'group-settings-target',
+                  component: () => import('@/containers/GroupTargetListContainer.vue'),
+                },
+                {
+                  path: 'target/new/:kind(training|learning)',
+                  name: 'group-settings-target-new',
+                  component: () => import('@/containers/GroupTargetSettingsContainer.vue'),
+                },
+                {
+                  path: 'target/:targetId(\\d+)',
+                  name: 'group-settings-target-edit',
                   component: () => import('@/containers/GroupTargetSettingsContainer.vue'),
                 },
                 {

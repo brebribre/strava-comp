@@ -1,15 +1,17 @@
 from datetime import datetime
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, status
 
 from app.api.deps import CurrentAthlete, DbSession, MemberGroup
 from app.schemas.groups import GroupCreate, GroupJoin, GroupMember, GroupRead
 from app.schemas.feed import GroupFeed
+from app.schemas.learning import LearningPostRead, LearningPostWrite
 from app.schemas.integrations import TelegramSettings, TelegramTestResult
 from app.schemas.summary import GroupSummary, GroupTrend
 from app.schemas.report import TargetReportRead
 from app.schemas.target import TargetHistory, TargetProgress, TargetRead, TargetWrite
 from app.services import groups as groups_service
+from app.services import learning as learning_service
 from app.services import summary as summary_service
 from app.services import notifications as notifications_service
 from app.services import report as report_service
@@ -135,73 +137,162 @@ def group_feed(
     return summary_service.group_feed(session, group, limit=limit, before=before)
 
 
-@router.get(
-    "/{group_id}/target",
-    summary="Get the group's target",
-    description="404 when the group has no target set yet. Members only.",
-    response_model=TargetRead,
-)
-def get_target(group: MemberGroup, session: DbSession) -> TargetRead:
-    target = target_service.get_target(session, group.id)
+def _target_or_404(session, group_id: int, target_id: int):
+    target = target_service.get_target(session, group_id, target_id)
     if target is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No target set")
-    return target_service.to_read(target)
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such target")
+    return target
+
+
+@router.get(
+    "/{group_id}/targets",
+    summary="List the group's targets",
+    description="Every target, running or not: training first, then oldest first. Members only.",
+    response_model=list[TargetRead],
+)
+def list_targets(group: MemberGroup, session: DbSession) -> list[TargetRead]:
+    return [target_service.to_read(target) for target in target_service.list_targets(session, group.id)]
+
+
+@router.post(
+    "/{group_id}/targets",
+    summary="Add a target",
+    description=(
+        "A group can run several targets at once. `kind` decides what counts: Strava "
+        "activities (`training`) or learning posts (`learning`). Any member may add one — "
+        "the group decides together."
+    ),
+    response_model=TargetRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_target(body: TargetWrite, group: MemberGroup, session: DbSession) -> TargetRead:
+    return target_service.to_read(target_service.create_target(session, group.id, body))
+
+
+@router.get(
+    "/{group_id}/targets/progress",
+    summary="Progress on every current target",
+    description=(
+        "One entry per target that is running, upcoming, or ended less than a day ago (its "
+        "final report is not out yet). Each counts the *current* period for every member, "
+        "furthest-ahead first. Empty when there is nothing current."
+    ),
+    response_model=list[TargetProgress],
+)
+def current_progress(group: MemberGroup, session: DbSession) -> list[TargetProgress]:
+    return target_service.current_progress(session, group)
+
+
+@router.get("/{group_id}/targets/{target_id}", summary="Get one target", response_model=TargetRead)
+def get_target(target_id: int, group: MemberGroup, session: DbSession) -> TargetRead:
+    return target_service.to_read(_target_or_404(session, group.id, target_id))
 
 
 @router.put(
-    "/{group_id}/target",
-    summary="Set or replace the group's target",
-    description=(
-        "A group has at most one target, so this replaces any existing one. Any member may "
-        "set it — the group decides together."
-    ),
+    "/{group_id}/targets/{target_id}",
+    summary="Change a target's terms",
+    description="Its kind can't change: that is set when the target is created.",
     response_model=TargetRead,
 )
-def put_target(body: TargetWrite, group: MemberGroup, session: DbSession) -> TargetRead:
-    return target_service.to_read(target_service.upsert_target(session, group.id, body))
+def put_target(target_id: int, body: TargetWrite, group: MemberGroup, session: DbSession) -> TargetRead:
+    target = _target_or_404(session, group.id, target_id)
+    return target_service.to_read(target_service.update_target(session, target, body))
 
 
 @router.delete(
-    "/{group_id}/target",
-    summary="Remove the group's target",
+    "/{group_id}/targets/{target_id}",
+    summary="Remove a target",
+    description="A target that has already ended keeps its final report.",
     status_code=status.HTTP_204_NO_CONTENT,
 )
-def delete_target(group: MemberGroup, session: DbSession) -> None:
-    if not target_service.delete_target(session, group.id):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No target set")
+def delete_target(target_id: int, group: MemberGroup, session: DbSession) -> None:
+    target_service.delete_target(session, _target_or_404(session, group.id, target_id))
 
 
 @router.get(
-    "/{group_id}/target/history",
-    summary="Week-by-week progress against the target",
-    description="Newest week first. 404 when no target is set. Members only.",
+    "/{group_id}/targets/{target_id}/history",
+    summary="Week-by-week progress against one target",
+    description="Newest week first. Members only.",
     response_model=TargetHistory,
 )
 def target_history(
+    target_id: int,
     group: MemberGroup,
     session: DbSession,
     weeks: int = Query(default=12, ge=1, le=52),
 ) -> TargetHistory:
-    try:
-        return target_service.target_history(session, group, weeks=weeks)
-    except LookupError:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No target set") from None
+    target = _target_or_404(session, group.id, target_id)
+    return target_service.target_history(session, group, target, weeks=weeks)
 
 
 @router.get(
-    "/{group_id}/target/progress",
-    summary="How every member is tracking against the target",
-    description=(
-        "Counts qualifying activities in the *current* period for every member, ordered "
-        "furthest-ahead first. 404 when no target is set."
-    ),
+    "/{group_id}/targets/{target_id}/progress",
+    summary="How every member is tracking against one target",
+    description="Counts the *current* period for every member, furthest-ahead first.",
     response_model=TargetProgress,
 )
-def target_progress(group: MemberGroup, session: DbSession) -> TargetProgress:
-    try:
-        return target_service.target_progress(session, group)
-    except LookupError:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No target set") from None
+def target_progress(target_id: int, group: MemberGroup, session: DbSession) -> TargetProgress:
+    target = _target_or_404(session, group.id, target_id)
+    return target_service.target_progress(session, group, target)
+
+
+@router.post(
+    "/{group_id}/learning",
+    summary="Share something you learned",
+    description=(
+        "A topic and 1–5 key points, posted to this group. It shows in the feed, goes to the "
+        "group's Telegram chat, and notifies the other members. It counts for the group's "
+        "learning targets in the week it is posted, on the author's own clock."
+    ),
+    response_model=LearningPostRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_learning_post(
+    body: LearningPostWrite,
+    group: MemberGroup,
+    athlete: CurrentAthlete,
+    session: DbSession,
+    background: BackgroundTasks,
+) -> LearningPostRead:
+    post = learning_service.create_post(session, group, athlete, body)
+    background.add_task(learning_service.announce_in_background, post.id)
+    return learning_service.to_read(post, athlete.name)
+
+
+def _own_post_or_error(session, group_id: int, post_id: int, athlete):
+    post = learning_service.get_post(session, group_id, post_id)
+    if post is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such post")
+    if post.athlete_id != athlete.athlete_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the author can change a post")
+    return post
+
+
+@router.put(
+    "/{group_id}/learning/{post_id}",
+    summary="Edit your learning post",
+    description="Only the words change; the week it counts in stays. Author only. Not re-announced.",
+    response_model=LearningPostRead,
+)
+def update_learning_post(
+    post_id: int,
+    body: LearningPostWrite,
+    group: MemberGroup,
+    athlete: CurrentAthlete,
+    session: DbSession,
+) -> LearningPostRead:
+    post = _own_post_or_error(session, group.id, post_id, athlete)
+    return learning_service.to_read(learning_service.update_post(session, post, body), athlete.name)
+
+
+@router.delete(
+    "/{group_id}/learning/{post_id}",
+    summary="Delete your learning post",
+    description="It stops counting. Final reports already made keep the count they had. Author only.",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_learning_post(post_id: int, group: MemberGroup, athlete: CurrentAthlete, session: DbSession) -> None:
+    learning_service.delete_post(session, _own_post_or_error(session, group.id, post_id, athlete))
 
 
 @router.get(

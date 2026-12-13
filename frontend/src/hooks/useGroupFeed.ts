@@ -3,15 +3,28 @@ import { ref, watch } from 'vue'
 import { useGroupApi } from '@/api/useGroupApi'
 import { ApiError } from '@/api/request'
 import { usePolyline } from '@/hooks/usePolyline'
-import type { FeedItem, GroupFeed } from '@/types/api'
+import { useLearningStore } from '@/stores/useLearningStore'
+import type { FeedItem, GroupFeed, GroupFeedItem, LearningFeedItem } from '@/types/api'
 
 const PAGE_SIZE = 20
 
-/** A feed item plus its prepared visual, so the container never touches geometry. */
-export interface FeedEntry {
+/** An activity plus its prepared visual, so the container never touches geometry. */
+export interface ActivityEntry {
+  kind: 'activity'
+  key: string
   item: FeedItem
   routePath: string | null
 }
+
+/** A learning post, and whether the viewer wrote it (and so may edit it). */
+export interface LearningEntry {
+  kind: 'learning'
+  key: string
+  item: LearningFeedItem
+  isMine: boolean
+}
+
+export type FeedEntry = ActivityEntry | LearningEntry
 
 export interface FeedDay {
   label: string
@@ -24,12 +37,13 @@ export interface FeedDay {
  * Items are grouped into days here rather than in the container, so the template stays a
  * plain v-for over a prepared structure.
  */
-export function useGroupFeed(groupId: () => number) {
+export function useGroupFeed(groupId: () => number, myAthleteId: () => number | undefined) {
   const api = useGroupApi()
+  const learning = useLearningStore()
   const { toSvgPath } = usePolyline()
 
   const feed = ref<GroupFeed | null>(null)
-  const items = ref<FeedItem[]>([])
+  const items = ref<GroupFeedItem[]>([])
   const days = ref<FeedDay[]>([])
   const isLoading = ref(false)
   const isLoadingMore = ref(false)
@@ -53,8 +67,16 @@ export function useGroupFeed(groupId: () => number) {
   function regroup() {
     const buckets: FeedDay[] = []
     for (const item of items.value) {
-      // Feed thumbnails are wider than tall; the detail page uses its own dimensions.
-      const entry: FeedEntry = { item, routePath: toSvgPath(item.polyline, 640, 200, 8) }
+      const entry: FeedEntry =
+        item.kind === 'learning'
+          ? { kind: 'learning', key: `post-${item.post_id}`, item, isMine: item.athlete_id === myAthleteId() }
+          : {
+              kind: 'activity',
+              key: `activity-${item.activity_id}`,
+              item,
+              // Feed thumbnails are wider than tall; the detail page uses its own dimensions.
+              routePath: toSvgPath(item.polyline, 640, 200, 8),
+            }
       const label = dayLabel(item.start_date)
       const last = buckets.at(-1)
       if (last && last.label === label) last.entries.push(entry)
@@ -63,10 +85,11 @@ export function useGroupFeed(groupId: () => number) {
     days.value = buckets
   }
 
-  async function refresh() {
+  async function refresh(quiet = false) {
     const id = groupId()
     if (!Number.isFinite(id)) return
-    isLoading.value = true
+    // A reload after posting keeps the list on screen instead of flashing the loader.
+    isLoading.value = !quiet
     error.value = null
     cursor = null
     try {
@@ -103,7 +126,8 @@ export function useGroupFeed(groupId: () => number) {
     }
   }
 
-  watch(groupId, refresh, { immediate: true })
+  watch(groupId, () => refresh(), { immediate: true })
+  watch(() => learning.revision, () => refresh(true))
 
   return { feed, items, days, isLoading, isLoadingMore, hasMore, error, refresh, loadMore }
 }

@@ -11,8 +11,8 @@ import IconExpand from '~icons/material-symbols/expand-more-rounded'
 /**
  * Finished targets on the summary page, in one of two places:
  *
- * - `featured`: the newest report, above the current target, for a few weeks after it is
- *   made — the moment everyone opens the group to see how it went.
+ * - `featured`: reports made in the last few weeks, above the current targets — the
+ *   moment everyone opens the group to see how it went. Two targets can end together.
  * - `past`: every other report, collapsed at the bottom of the page, to come back to.
  *
  * Both render nothing when there is nothing to show, so a group that has never finished a
@@ -35,9 +35,16 @@ function toggle(id: number) {
 </script>
 
 <template>
-  <AppCard v-if="show === 'featured' && featured" title="Final report" class="animate-rise">
-    <FinalReportContainer :report="featured" />
-  </AppCard>
+  <template v-if="show === 'featured'">
+    <AppCard
+      v-for="report in featured"
+      :key="report.id"
+      :title="`Final report · ${report.title}`"
+      class="animate-rise"
+    >
+      <FinalReportContainer :report="report" />
+    </AppCard>
+  </template>
 
   <AppCard v-else-if="show === 'past' && past.length" title="Past targets">
     <ul class="divide-y divide-line">
@@ -49,7 +56,9 @@ function toggle(id: number) {
           @click="toggle(report.id)"
         >
           <span class="min-w-0 flex-1">
-            <span class="block truncate text-sm font-medium text-ink">{{ report.window }}</span>
+            <span class="block truncate text-sm font-medium text-ink">
+              {{ report.title }} · {{ report.window }}
+            </span>
             <span class="block text-xs text-ink-muted">
               {{ report.terms }} · {{ report.groupPercent }}% hit together
             </span>

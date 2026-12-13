@@ -57,6 +57,8 @@ def _sport_name(sport_type: str) -> str:
 
 def _terms(report: TargetReportRead) -> str:
     rules = report.rules
+    if report.kind == "learning":
+        return f"{report.count} per {report.period} · {rules.min_points}+ points"
     minutes = {rule.min_minutes for rule in rules.sports.values() if rule.min_minutes}
     bar = (
         f"{rules.default_min_minutes} min"
@@ -64,6 +66,34 @@ def _terms(report: TargetReportRead) -> str:
         else f"{min(minutes | {rules.default_min_minutes})}+ min"
     )
     return f"{report.count} per {report.period} · {bar}"
+
+
+def _learning_lines(member: MemberReport, period: str) -> list[str]:
+    """A learning target has no time or sports: its record is what was learned."""
+    lines = [
+        f"{member.sessions} {_plural('post', member.sessions)}"
+        f" · best streak {member.best_streak} {_plural(period, member.best_streak)}"
+    ]
+    # The count is on the line above; a long topic is cut off at the edge anyway.
+    if member.topics:
+        lines.append(f"Latest: {member.topics[-1]}")
+    else:
+        lines.append("No posts")
+    lines.append(_record_line(member, period))
+    return lines
+
+
+def _record_line(member: MemberReport, period: str) -> str:
+    parts = []
+    if member.best_period is not None:
+        parts.append(f"Best {period}: {member.best_period.count} ({_day(member.best_period.start)})")
+    if not member.missed:
+        parts.append(f"Never missed a {period}")
+    elif len(member.missed) <= MAX_MISSED_LISTED:
+        parts.append("Missed " + ", ".join(_day(start) for start in member.missed))
+    else:
+        parts.append(f"Missed {len(member.missed)} {_plural(period, len(member.missed))}")
+    return " · ".join(parts)
 
 
 def _detail_lines(member: MemberReport, period: str) -> list[str]:
@@ -83,16 +113,7 @@ def _detail_lines(member: MemberReport, period: str) -> list[str]:
     else:
         lines.append("No activities")
 
-    parts = []
-    if member.best_period is not None:
-        parts.append(f"Best {period}: {member.best_period.count} ({_day(member.best_period.start)})")
-    if not member.missed:
-        parts.append(f"Never missed a {period}")
-    elif len(member.missed) <= MAX_MISSED_LISTED:
-        parts.append("Missed " + ", ".join(_day(start) for start in member.missed))
-    else:
-        parts.append(f"Missed {len(member.missed)} {_plural(period, len(member.missed))}")
-    lines.append(" · ".join(parts))
+    lines.append(_record_line(member, period))
     return lines
 
 
@@ -118,7 +139,13 @@ def render_report_card(report: TargetReportRead) -> bytes:
     inner = WIDTH - PAD * 2
 
     # ── Header ──
-    draw.text((PAD, PAD), "FINAL REPORT", font=_font(30, 500), fill=INK_MUTED)
+    kind = report.name or ("Learning" if report.kind == "learning" else "")
+    draw.text(
+        (PAD, PAD),
+        f"FINAL REPORT · {kind.upper()}" if kind else "FINAL REPORT",
+        font=_font(30, 500),
+        fill=INK_MUTED,
+    )
     draw.text(
         (PAD, PAD + 50),
         _ellipsize(report.group_name, _font(66, 700), inner),
@@ -170,7 +197,12 @@ def render_report_card(report: TargetReportRead) -> bytes:
 
         _draw_strip(draw, member, y + 82)
 
-        for line_index, line in enumerate(_detail_lines(member, report.period)):
+        details = (
+            _learning_lines(member, report.period)
+            if report.kind == "learning"
+            else _detail_lines(member, report.period)
+        )
+        for line_index, line in enumerate(details):
             draw.text(
                 (PAD, y + 150 + line_index * 44),
                 _ellipsize(line, detail_font, inner),

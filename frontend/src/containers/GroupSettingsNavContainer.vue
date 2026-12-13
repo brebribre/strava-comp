@@ -3,10 +3,15 @@ import { useRoute } from 'vue-router'
 
 const route = useRoute()
 
+function lit(item: { prefix: string | null }, isActive: boolean): boolean {
+  return isActive || (item.prefix !== null && String(route.name ?? '').startsWith(item.prefix))
+}
+
 const items = [
-  { name: 'group-settings-members', label: 'Members' },
-  { name: 'group-settings-target', label: 'Target' },
-  { name: 'group-settings-notifications', label: 'Notifications' },
+  { name: 'group-settings-members', label: 'Members', prefix: null },
+  // Also lit on a target's own editor, which sits under the list.
+  { name: 'group-settings-target', label: 'Targets', prefix: 'group-settings-target' },
+  { name: 'group-settings-notifications', label: 'Notifications', prefix: null },
 ]
 </script>
 
@@ -23,7 +28,7 @@ const items = [
         :href="href"
         :class="[
           'whitespace-nowrap rounded-md px-3 py-2 text-sm transition-colors duration-(--duration-quick)',
-          isActive
+          lit(item, isActive)
             ? 'bg-accent-soft font-medium text-accent'
             : 'text-ink-muted hover:bg-raised hover:text-ink',
         ]"

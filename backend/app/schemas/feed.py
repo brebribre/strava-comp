@@ -1,6 +1,7 @@
 from datetime import datetime
+from typing import Annotated, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.schemas.workout import Exercise
 
@@ -8,6 +9,7 @@ from app.schemas.workout import Exercise
 class FeedItem(BaseModel):
     """One activity by one group member, as it appears in the feed."""
 
+    kind: Literal["activity"] = "activity"
     activity_id: int
     athlete_id: int
     athlete_name: str
@@ -28,9 +30,27 @@ class FeedItem(BaseModel):
     exercises: list[Exercise]
 
 
+class LearningFeedItem(BaseModel):
+    """One learning post, as it appears in the feed."""
+
+    kind: Literal["learning"] = "learning"
+    post_id: int
+    athlete_id: int
+    athlete_name: str
+    topic: str
+    points: list[str]
+    # When it was posted: the feed's sort key, shared with an activity's start_date.
+    start_date: datetime
+    edited: bool
+
+
+GroupFeedItem = Annotated[FeedItem | LearningFeedItem, Field(discriminator="kind")]
+
+
 class GroupFeed(BaseModel):
     group_id: int
     group_name: str
-    items: list[FeedItem]
+    # Activities and learning posts, interleaved newest first.
+    items: list[GroupFeedItem]
     # Pass back as ?before= to load the next page; null when there is nothing older.
     next_before: datetime | None
