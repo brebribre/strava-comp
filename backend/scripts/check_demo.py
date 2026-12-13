@@ -82,12 +82,13 @@ def main() -> None:
         check("learning posts in the feed", count(session, LearningPost, LearningPost.group_id == crew.id) >= 5)
 
         targets = session.exec(select(GroupTarget).where(GroupTarget.group_id == crew.id)).all()
-        check("a training and a learning target running, one ended",
-              sorted(t.kind for t in targets) == ["learning", "training", "training"])
+        check("a training and a learning target running, one ended, one upcoming",
+              sorted(t.kind for t in targets) == ["learning", "training", "training", "training"])
 
         progress = target_service.current_progress(session, crew)
-        check("progress covers all four members on both live targets",
-              len(progress) == 2 and all(len(item.members) == 4 for item in progress))
+        running = [item for item in progress if not item.is_pending]
+        check("progress covers all four members on both running targets",
+              len(running) == 2 and all(len(item.members) == 4 for item in running))
 
         report = session.exec(select(TargetReport).where(TargetReport.group_id == crew.id)).one()
         check("the ended target has a final report with every member in it",

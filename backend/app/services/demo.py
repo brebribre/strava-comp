@@ -341,6 +341,21 @@ def reset(session: Session, now: datetime | None = None) -> Athlete:
         ),
     )
 
+    # One that hasn't started: listed under Settings → Targets, kept off the group page.
+    target_service.create_target(
+        session,
+        crew.id,
+        TargetWrite(
+            kind="training",
+            name="Q1 Workout",
+            count=2,
+            period="week",
+            starts_at=_week_start(-9, today),
+            until=_week_start(-22, today),
+            rules=TargetRules(),
+        ),
+    )
+
     # One that ended a fortnight ago, frozen into its final report as the hourly job would.
     ended = target_service.create_target(
         session,

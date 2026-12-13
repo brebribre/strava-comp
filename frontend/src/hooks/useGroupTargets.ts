@@ -38,8 +38,10 @@ export interface OthersRow {
 }
 
 /**
- * Every current target of a group — running, upcoming, or just ended — with "me" split
- * out for the cards and everyone else lined up per target for the Others list.
+ * The group's current targets — running or just ended — with "me" split out for the cards
+ * and everyone else lined up per target for the Others list. A target that hasn't started
+ * yet is left out of both: it has nothing to show, and only crowds the page until it does.
+ * It is still listed, and editable, under Settings → Targets.
  */
 export function useGroupTargets(groupId: () => number, myAthleteId: () => number | undefined) {
   const api = useGroupApi()
@@ -66,6 +68,9 @@ export function useGroupTargets(groupId: () => number, myAthleteId: () => number
     }
   }
 
+  /** What the group page shows: everything current except targets yet to start. */
+  const shown = computed(() => progress.value.filter((item) => !item.is_pending))
+
   function headline(item: TargetProgress, me: MemberProgress | null): string {
     if (!me) return ''
     const when = periodLabel(item.target.period)
@@ -87,7 +92,7 @@ export function useGroupTargets(groupId: () => number, myAthleteId: () => number
   }
 
   const cards = computed<TargetCardView[]>(() =>
-    progress.value.map((item) => {
+    shown.value.map((item) => {
       const me = item.members.find((member) => member.athlete_id === myAthleteId()) ?? null
       const target = item.target
       return {
@@ -112,14 +117,14 @@ export function useGroupTargets(groupId: () => number, myAthleteId: () => number
 
   /** Everyone but me, with one cell per current target, in the first target's order. */
   const others = computed<OthersRow[]>(() => {
-    const [first] = progress.value
+    const [first] = shown.value
     if (!first) return []
     return first.members
       .filter((member) => member.athlete_id !== myAthleteId())
       .map((member) => ({
         athleteId: member.athlete_id,
         name: member.name,
-        cells: progress.value.map((item) => {
+        cells: shown.value.map((item) => {
           const theirs = item.members.find((other) => other.athlete_id === member.athlete_id)
           return {
             targetId: item.target.id,
@@ -134,12 +139,12 @@ export function useGroupTargets(groupId: () => number, myAthleteId: () => number
 
   /** The Others list needs a period word only when every target shares one. */
   const sharedPeriodLabel = computed(() => {
-    const periods = new Set(progress.value.map((item) => item.target.period))
+    const periods = new Set(shown.value.map((item) => item.target.period))
     const [only] = [...periods]
     return periods.size === 1 && only ? periodLabel(only) : ''
   })
 
-  const hasTargets = computed(() => progress.value.length > 0)
+  const hasTargets = computed(() => shown.value.length > 0)
 
   watch([groupId, myAthleteId], refresh, { immediate: true })
   watch(() => learning.revision, refresh)
