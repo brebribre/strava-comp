@@ -2,13 +2,14 @@ import secrets
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response, status
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 
 from app.api.deps import CurrentAthlete, DbSession
 from app.config import get_settings
 from app.infra.strava import StravaError, build_authorize_url
 from app.schemas.auth import AthleteMe, LogoutResponse
 from app.services import auth as auth_service
+from app.services import demo as demo_service
 from app.services import groups as groups_service
 from app.services.activities import backfill_in_background
 from app.services.errors import GroupNotFound
@@ -148,3 +149,22 @@ def me(athlete: CurrentAthlete) -> AthleteMe:
 def logout(response: Response) -> LogoutResponse:
     response.delete_cookie(settings.session_cookie_name, path="/")
     return LogoutResponse(status="logged_out")
+
+
+@router.post(
+    "/auth/dev/demo",
+    summary="Sign in as the demo account (local development only)",
+    include_in_schema=False,
+)
+def demo_login(session: DbSession) -> JSONResponse:
+    """Rebuild the demo group from scratch and sign in as its demo athlete.
+
+    404 unless DEV_LOGIN_ENABLED is set, and always 404 on a deployment with secure cookies
+    (production), so it can't be switched on there by accident.
+    """
+    if not settings.dev_login_enabled or settings.cookie_secure:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
+    athlete = demo_service.reset(session)
+    response = JSONResponse({"athlete_id": athlete.athlete_id, "name": athlete.name})
+    _set_session_cookie(response, athlete.athlete_id)
+    return response

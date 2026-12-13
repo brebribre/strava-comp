@@ -31,6 +31,17 @@ export function useAuth() {
     return store.athlete
   }
 
+  /**
+   * Sign in as the seeded demo account. Only offered by a dev build, and the backend
+   * refuses it unless it was started with DEV_LOGIN_ENABLED.
+   */
+  const canUseDemo = import.meta.env.DEV
+
+  async function loginAsDemo() {
+    await api.demoLogin()
+    return resolve(true)
+  }
+
   async function logout() {
     try {
       await api.logout()
@@ -39,5 +50,13 @@ export function useAuth() {
     }
   }
 
-  return { athlete, isLoggedIn, resolve, logout, login: api.startStravaLogin }
+  return {
+    athlete,
+    isLoggedIn,
+    resolve,
+    logout,
+    login: api.startStravaLogin,
+    canUseDemo,
+    loginAsDemo,
+  }
 }

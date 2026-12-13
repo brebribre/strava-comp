@@ -1,33 +1,29 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { useTemplateRef } from 'vue'
 import { useRoute } from 'vue-router'
 
 import { useActivitySync } from '@/hooks/useActivitySync'
 import { useFormat } from '@/hooks/useFormat'
 import { useGroupSummary, WINDOW_OPTIONS } from '@/hooks/useGroupSummary'
-import { TREND_METRICS, useGroupTrend } from '@/hooks/useGroupTrend'
-import { useSportColors } from '@/hooks/useSportColors'
 import AppAlert from '@/reusables/AppAlert.vue'
 import AppButton from '@/reusables/AppButton.vue'
 import AppCard from '@/reusables/AppCard.vue'
 import SportLoader from '@/reusables/SportLoader.vue'
-import BarChart from '@/reusables/BarChart.vue'
-import FilterChip from '@/reusables/FilterChip.vue'
 import SegmentedControl from '@/reusables/SegmentedControl.vue'
 import SportIcon from '@/reusables/SportIcon.vue'
 import DataTable, { type Column } from '@/reusables/DataTable.vue'
 import EmptyState from '@/reusables/EmptyState.vue'
 import TargetHeroContainer from '@/containers/TargetHeroContainer.vue'
 import GroupOthersContainer from '@/containers/GroupOthersContainer.vue'
+import TargetHistoryContainer from '@/containers/TargetHistoryContainer.vue'
 import TargetReportsContainer from '@/containers/TargetReportsContainer.vue'
 
 const route = useRoute()
 const groupId = () => Number(route.params.id)
 
 const { members, days, isLoading, error, refresh } = useGroupSummary(groupId)
-const trend = useGroupTrend(groupId, () => days.value)
+const history = useTemplateRef<{ refresh: () => Promise<void> }>('history')
 const { sync, isSyncing, lastResult } = useActivitySync()
-const { colorFor } = useSportColors()
 const { km, duration, elevation, heartrate } = useFormat()
 
 const windowOptions = WINDOW_OPTIONS.map((option) => ({ value: option, label: `${option} days` }))
@@ -41,12 +37,10 @@ const columns: Column[] = [
   { key: 'avg_heartrate', label: 'Avg HR', align: 'right' },
 ]
 
-const hasAnyActivity = computed(() => members.value.some((m) => m.activity_count > 0))
-
 async function handleSync() {
   if (await sync(days.value)) {
     await refresh()
-    await trend.refresh()
+    await history.value?.refresh()
   }
 }
 </script>
@@ -95,59 +89,8 @@ async function handleSync() {
       </DataTable>
     </AppCard>
 
-    <AppCard title="Week by week">
-      <template #actions>
-        <SegmentedControl v-model="trend.metric.value" :options="TREND_METRICS" label="Measure" stretch />
-      </template>
-
-      <!-- Filters apply to both metrics: an empty selection means "everything". -->
-      <div class="mb-4 space-y-2">
-        <div v-if="trend.availableSports.value.length > 1" class="flex flex-wrap items-center gap-2">
-          <span class="w-full shrink-0 text-xs text-ink-subtle sm:w-16">Sport</span>
-          <FilterChip
-            v-for="sport in trend.availableSports.value"
-            :key="sport"
-            :label="sport"
-            :color="colorFor(sport, trend.availableSports.value)"
-            :active="trend.sportFilter.value.has(sport)"
-            @toggle="trend.toggleSport(sport)"
-          />
-        </div>
-
-        <div v-if="trend.availableAthletes.value.length > 1" class="flex flex-wrap items-center gap-2">
-          <span class="w-full shrink-0 text-xs text-ink-subtle sm:w-16">Athlete</span>
-          <FilterChip
-            v-for="person in trend.availableAthletes.value"
-            :key="person.id"
-            :label="person.name"
-            :active="trend.athleteFilter.value.has(person.id)"
-            @toggle="trend.toggleAthlete(person.id)"
-          />
-          <button
-            v-if="trend.hasFilters.value"
-            type="button"
-            class="min-h-9 px-1 text-xs text-ink-subtle underline hover:text-ink lg:min-h-0"
-            @click="trend.clearFilters()"
-          >
-            Clear
-          </button>
-        </div>
-      </div>
-
-      <SportLoader v-if="trend.isLoading.value" :size="36" class="py-6" />
-      <EmptyState
-        v-else-if="!trend.hasData.value"
-        :title="trend.hasFilters.value ? 'Nothing matches these filters' : 'Nothing logged in this window'"
-        :hint="
-          trend.hasFilters.value
-            ? 'Try clearing a filter or widening the window.'
-            : hasAnyActivity
-              ? 'Try a longer window.'
-              : 'Activities appear here as they sync from Strava.'
-        "
-      />
-      <BarChart v-else :data="trend.chartData.value" :options="trend.chartOptions.value" />
-    </AppCard>
+    <!-- Week by week against each running target: who did what, as "2/3" per person. -->
+    <TargetHistoryContainer ref="history" />
 
     <TargetReportsContainer show="past" />
   </div>

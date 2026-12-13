@@ -6,6 +6,8 @@ export function useAuthApi() {
   return {
     me: () => request<Athlete>('GET', '/me'),
     logout: () => request<{ status: string }>('POST', '/auth/logout'),
+    /** Local development only: the backend 404s this everywhere else. */
+    demoLogin: () => request<{ athlete_id: number; name: string }>('POST', '/auth/dev/demo'),
     /**
      * Full-page redirect to Strava's consent screen; cannot be a fetch.
      *

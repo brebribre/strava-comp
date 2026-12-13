@@ -53,7 +53,11 @@ function add(kind: 'training' | 'learning') {
             <IconTraining v-else class="size-5 shrink-0 text-ink-muted" />
             <span class="min-w-0 flex-1">
               <span class="block truncate text-sm font-medium text-ink">{{ row.title }}</span>
-              <span class="block truncate text-xs text-ink-muted">{{ row.terms }} · {{ row.window }}</span>
+              <!-- Terms and dates on their own lines on a phone, where one line cut the dates off. -->
+              <span class="block text-xs text-ink-muted sm:truncate">
+                {{ row.terms }}<span class="hidden sm:inline"> · </span>
+                <span class="block sm:inline">{{ row.window }}</span>
+              </span>
             </span>
             <span
               class="shrink-0 text-xs"

@@ -156,7 +156,7 @@ async function handleRemove() {
           <div
             v-for="row in form.sports"
             :key="row.sport"
-            class="flex flex-wrap items-center gap-3 rounded-lg bg-raised p-3"
+            class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-raised p-3 sm:gap-3"
           >
             <label class="flex min-h-11 w-full items-center gap-3 sm:w-40 lg:min-h-0">
               <input
@@ -169,19 +169,19 @@ async function handleRemove() {
               </span>
             </label>
 
-            <label class="flex items-center gap-2 text-sm text-ink-muted">
+            <label class="flex items-center gap-1.5 text-sm text-ink-muted sm:gap-2">
               at least
               <input
                 v-model.number="row.minMinutes"
                 type="number"
                 min="1"
                 :disabled="!row.enabled"
-                class="field w-20"
+                class="field w-14 sm:w-20"
               />
               min
             </label>
 
-            <label class="flex items-center gap-2 text-sm text-ink-muted">
+            <label class="flex items-center gap-1.5 text-sm text-ink-muted sm:gap-2">
               or
               <input
                 v-model.number="row.minDistanceKm"
@@ -190,7 +190,7 @@ async function handleRemove() {
                 step="0.5"
                 :disabled="!row.enabled"
                 placeholder="—"
-                class="field w-20"
+                class="field w-14 sm:w-20"
               />
               km
             </label>
@@ -204,7 +204,7 @@ async function handleRemove() {
                 v-model.number="form.defaultMinMinutes"
                 type="number"
                 min="1"
-                class="field w-20"
+                class="field w-14 sm:w-20"
               />
               min
             </label>

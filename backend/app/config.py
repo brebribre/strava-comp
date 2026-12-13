@@ -54,6 +54,11 @@ class Settings(BaseSettings):
     # posts to anyone's chat; production turns it on.
     scheduler_enabled: bool = False
 
+    # A "Try the demo" sign-in that needs no Strava, backed by a seeded demo group. Local
+    # development only: never set in production, and the route also refuses whenever
+    # cookie_secure is on, so a stray variable on a deployed server still can't open it.
+    dev_login_enabled: bool = False
+
     frontend_origin: str = "http://localhost:5173"
     # Comma-separated extra origins allowed by CORS, e.g. a Railway preview URL.
     extra_cors_origins: str = ""

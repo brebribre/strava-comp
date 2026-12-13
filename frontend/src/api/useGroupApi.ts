@@ -8,6 +8,7 @@ import type {
   LearningPost,
   LearningPostWrite,
   Target,
+  TargetHistory,
   TargetProgress,
   TargetReport,
   TargetWrite,
@@ -35,6 +36,8 @@ export function useGroupApi() {
     deleteTarget: (groupId: number, targetId: number) =>
       request<void>('DELETE', `/groups/${groupId}/targets/${targetId}`),
     /** Progress on every running, upcoming or just-ended target. */
+    targetHistory: (groupId: number, targetId: number, weeks = 12) =>
+      request<TargetHistory>('GET', `/groups/${groupId}/targets/${targetId}/history?weeks=${weeks}`),
     targetsProgress: (groupId: number) =>
       request<TargetProgress[]>('GET', `/groups/${groupId}/targets/progress`),
     createLearning: (groupId: number, post: LearningPostWrite) =>

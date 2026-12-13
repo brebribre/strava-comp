@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { useAuth } from '@/hooks/useAuth'
@@ -8,6 +8,8 @@ import { useSidebar } from '@/hooks/useSidebar'
 import AppButton from '@/reusables/AppButton.vue'
 import AppLogo from '@/reusables/AppLogo.vue'
 import SportLoader from '@/reusables/SportLoader.vue'
+import LearningComposerContainer from '@/containers/LearningComposerContainer.vue'
+import IconAdd from '~icons/material-symbols/add-circle-outline-rounded'
 
 const route = useRoute()
 const router = useRouter()
@@ -19,6 +21,13 @@ onMounted(refresh)
 
 function openGroup(id: number) {
   router.push({ name: 'group', params: { id } })
+}
+
+// The desktop twin of the Add tab on phones.
+const isComposing = ref(false)
+
+function showPost(groupId: number) {
+  router.push({ name: 'group-feed', params: { id: groupId } })
 }
 
 async function handleLogout() {
@@ -65,6 +74,12 @@ async function handleLogout() {
       </button>
     </div>
 
+    <div class="hidden p-2 pb-0 lg:block">
+      <AppButton class="w-full" @click="isComposing = true">
+        <IconAdd class="size-5" aria-hidden="true" /> Share what you learned
+      </AppButton>
+    </div>
+
     <nav class="flex-1 overflow-y-auto p-2">
       <p class="px-2 py-1 text-2xs font-medium uppercase tracking-wider text-ink-subtle">You</p>
       <button
@@ -109,4 +124,6 @@ async function handleLogout() {
       <AppButton variant="ghost" class="w-full" @click="handleLogout">Log out</AppButton>
     </div>
   </aside>
+
+  <LearningComposerContainer v-if="isComposing" @posted="showPost" @close="isComposing = false" />
 </template>
