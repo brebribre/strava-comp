@@ -18,6 +18,7 @@ import DataTable, { type Column } from '@/reusables/DataTable.vue'
 import EmptyState from '@/reusables/EmptyState.vue'
 import TargetHeroContainer from '@/containers/TargetHeroContainer.vue'
 import GroupOthersContainer from '@/containers/GroupOthersContainer.vue'
+import TargetReportsContainer from '@/containers/TargetReportsContainer.vue'
 
 const route = useRoute()
 const groupId = () => Number(route.params.id)
@@ -61,7 +62,8 @@ async function handleSync() {
       <AppButton variant="ghost" :loading="isSyncing" @click="handleSync">Sync</AppButton>
     </header>
 
-    <!-- Target first: it's the reason most people open the group. -->
+    <!-- A target that just finished leads, for a few weeks; then the current target. -->
+    <TargetReportsContainer show="featured" />
     <TargetHeroContainer hide-when-unset />
     <GroupOthersContainer />
 
@@ -159,5 +161,7 @@ async function handleSync() {
       />
       <BarChart v-else :data="trend.chartData.value" :options="trend.chartOptions.value" />
     </AppCard>
+
+    <TargetReportsContainer show="past" />
   </div>
 </template>

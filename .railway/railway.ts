@@ -24,6 +24,9 @@ export default defineRailway(() => {
       // "none". (On *.up.railway.app it had to be "none", because up.railway.app is a
       // public suffix, which made the two hosts different sites and the cookie third-party.)
       COOKIE_SAMESITE: "lax",
+      // The hourly job that freezes and posts a target's final report once it ends. Off by
+      // default so local servers never post; only production runs it.
+      SCHEDULER_ENABLED: "true",
 
       // Secrets live in the Railway dashboard, never in this file.
       // preserve() keeps whatever is already set there instead of overwriting it.

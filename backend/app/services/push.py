@@ -24,8 +24,8 @@ from app.services.target import (
     activities_on_local_day,
     count_exercises,
     counted_seconds,
+    in_window,
     local_start,
-    started,
 )
 
 logger = logging.getLogger(__name__)
@@ -157,7 +157,7 @@ def reached_today(session: Session, activity: Activity, target: GroupTarget) -> 
     todays = [
         item
         for item in activities_on_local_day(session, activity.owner_id, day)
-        if started(item, target)
+        if in_window(item, target)
     ]
     return count_exercises(todays, rules) >= 1
 

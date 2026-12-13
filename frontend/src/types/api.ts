@@ -353,3 +353,55 @@ export interface PushTestResult {
   delivered: number
   detail: string
 }
+
+/** One period (a week, for a weekly target) of one member's finished target. */
+export interface ReportPeriod {
+  /** A calendar date, YYYY-MM-DD. */
+  start: string
+  count: number
+  hit: boolean
+}
+
+export interface ReportSportShare {
+  sport_type: string
+  activity_count: number
+  seconds: number
+}
+
+export interface ReportMember {
+  athlete_id: number
+  name: string
+  rank: number
+  periods_in_scope: number
+  periods_hit: number
+  /** 0–1 */
+  hit_rate: number
+  best_streak: number
+  missed: string[]
+  /** Qualifying exercises, counted the way weekly progress counts them. */
+  sessions: number
+  activity_count: number
+  seconds: number
+  sports: ReportSportShare[]
+  best_period: ReportPeriod | null
+  periods: ReportPeriod[]
+}
+
+/** The frozen result of a finished target. */
+export interface TargetReport {
+  id: number
+  group_id: number
+  group_name: string
+  count: number
+  period: TargetPeriod
+  starts_at: string
+  until: string
+  rules: TargetRules
+  periods_total: number
+  /** 0–1, every member's periods pooled. */
+  group_hit_rate: number
+  /** Already ranked. */
+  members: ReportMember[]
+  created_at: string
+  posted_at: string | null
+}

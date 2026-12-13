@@ -49,6 +49,11 @@ class Settings(BaseSettings):
     # address on our own domain, never a personal one.
     vapid_subject: str = "mailto:push@bruderbande.com"
 
+    # Runs the hourly job that freezes and posts final reports when a target ends. Off by
+    # default so a local server — which may have the real bot token in its .env — never
+    # posts to anyone's chat; production turns it on.
+    scheduler_enabled: bool = False
+
     frontend_origin: str = "http://localhost:5173"
     # Comma-separated extra origins allowed by CORS, e.g. a Railway preview URL.
     extra_cors_origins: str = ""

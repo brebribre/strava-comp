@@ -8,6 +8,7 @@ from app.api.router import api_router
 from app.config import get_settings
 from app.infra.db import run_migrations
 from app.infra.logging import setup_logging
+from app.infra.scheduler import start_scheduler
 
 settings = get_settings()
 setup_logging(settings.log_level)
@@ -26,7 +27,10 @@ TAGS_METADATA = [
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     run_migrations()
+    scheduler = start_scheduler() if settings.scheduler_enabled else None
     yield
+    if scheduler is not None:
+        scheduler.cancel()
 
 
 app = FastAPI(

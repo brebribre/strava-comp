@@ -48,6 +48,7 @@ def upsert_target(session: Session, group_id: int, data: TargetWrite) -> GroupTa
     # set on Wednesday should still credit Monday's session.
     starts_at = data.starts_at or period_bounds(data.period, utcnow())[0]
 
+    _keep_finished(session, group_id)
     target = session.get(GroupTarget, group_id)
     if target is None:
         target = GroupTarget(
@@ -72,7 +73,20 @@ def upsert_target(session: Session, group_id: int, data: TargetWrite) -> GroupTa
     return target
 
 
+def _keep_finished(session: Session, group_id: int) -> None:
+    """Save the report of a target that has ended, before it is overwritten or removed.
+
+    The report job waits a day after a target ends, but the next target can be set the
+    morning after — and with one target row per group, that would erase the old one before
+    its report was ever made. Imported here because the report service builds on this one.
+    """
+    from app.services.report import freeze_ended
+
+    freeze_ended(session, group_id)
+
+
 def delete_target(session: Session, group_id: int) -> bool:
+    _keep_finished(session, group_id)
     target = session.get(GroupTarget, group_id)
     if target is None:
         return False
@@ -278,6 +292,19 @@ def started(activity: Activity, target: GroupTarget) -> bool:
     return local_start(activity).date() >= target.starts_at.astimezone(UTC).date()
 
 
+def in_window(activity: Activity, target: GroupTarget) -> bool:
+    """Has the target started, and not yet ended, for this activity?
+
+    The end is the mirror of `started`: a calendar date on the athlete's own clock. A target
+    "until Dec 31" ends with everyone's Dec 31, so a session on Jan 1 — even one that is
+    still Dec 31 in UTC — falls outside it, and a last week that straddles the end date
+    only collects what happened before it.
+    """
+    if not started(activity, target):
+        return False
+    return local_start(activity).date() <= target.until.astimezone(UTC).date()
+
+
 def _local_now(now: datetime, athlete: Athlete) -> datetime:
     """`now` on this athlete's wall clock, naive. No offset on record means UTC."""
     return now.astimezone(UTC).replace(tzinfo=None) + timedelta(seconds=athlete.utc_offset or 0)
@@ -325,7 +352,7 @@ def target_progress(session: Session, group: Group, now: datetime | None = None)
                 for activity in by_owner.get(athlete.athlete_id, [])
                 # A target that starts mid-period only counts from its start date, so
                 # yesterday's session isn't credited to a target created today.
-                if started(activity, target)
+                if in_window(activity, target)
                 and local_start_bound <= local_start(activity) < local_end_bound
             ]
             # Counting happens in Python, not SQL: the rules are per-sport, OR'd across
@@ -410,7 +437,7 @@ def target_history(
     # first and counting per bucket is what lets a day's activities add up.
     grouped: dict[tuple[int, date], list[Activity]] = defaultdict(list)
     for activity in activities:
-        if not started(activity, target):
+        if not in_window(activity, target):
             continue
         local_week_start, _ = period_bounds("week", local_start(activity))
         grouped[(activity.owner_id, local_week_start.date())].append(activity)

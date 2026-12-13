@@ -57,7 +57,10 @@ function openSettings() {
           {{ progress.target.count }} exercises per {{ progress.target.period }} ·
           {{ utcDate(progress.target.starts_at) }} – {{ utcDate(progress.target.until) }}
         </p>
-        <p v-if="progress.is_pending" class="mt-1 text-sm text-ink-muted">
+        <p v-if="progress.is_expired" class="mt-1 text-sm text-ink-muted">
+          The final report is posted a day after the end date.
+        </p>
+        <p v-else-if="progress.is_pending" class="mt-1 text-sm text-ink-muted">
           Starts {{ utcDate(progress.target.starts_at) }} — nothing counts until then.
         </p>
         <p v-else class="mt-1 text-sm text-ink-muted">

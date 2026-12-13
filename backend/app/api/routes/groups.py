@@ -7,10 +7,12 @@ from app.schemas.groups import GroupCreate, GroupJoin, GroupMember, GroupRead
 from app.schemas.feed import GroupFeed
 from app.schemas.integrations import TelegramSettings, TelegramTestResult
 from app.schemas.summary import GroupSummary, GroupTrend
+from app.schemas.report import TargetReportRead
 from app.schemas.target import TargetHistory, TargetProgress, TargetRead, TargetWrite
 from app.services import groups as groups_service
 from app.services import summary as summary_service
 from app.services import notifications as notifications_service
+from app.services import report as report_service
 from app.services import target as target_service
 from app.infra import telegram
 from app.services.errors import GroupNotFound
@@ -200,6 +202,20 @@ def target_progress(group: MemberGroup, session: DbSession) -> TargetProgress:
         return target_service.target_progress(session, group)
     except LookupError:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No target set") from None
+
+
+@router.get(
+    "/{group_id}/reports",
+    summary="Final reports of the group's finished targets",
+    description=(
+        "Most recent first; empty until a target has ended and its report has been frozen "
+        "(a day after the end date, or straight away when an ended target is replaced). "
+        "Members only."
+    ),
+    response_model=list[TargetReportRead],
+)
+def list_reports(group: MemberGroup, session: DbSession) -> list[TargetReportRead]:
+    return report_service.list_reports(session, group.id)
 
 
 def _telegram_settings(session, group_id: int) -> TelegramSettings:

@@ -7,6 +7,7 @@ import type {
   GroupTrend,
   Target,
   TargetProgress,
+  TargetReport,
   TargetWrite,
   TelegramSettings,
   TelegramTestResult,
@@ -28,6 +29,7 @@ export function useGroupApi() {
     deleteTarget: (groupId: number) => request<void>('DELETE', `/groups/${groupId}/target`),
     targetProgress: (groupId: number) =>
       request<TargetProgress>('GET', `/groups/${groupId}/target/progress`),
+    reports: (groupId: number) => request<TargetReport[]>('GET', `/groups/${groupId}/reports`),
     telegram: (groupId: number) => request<TelegramSettings>('GET', `/groups/${groupId}/telegram`),
     disconnectTelegram: (groupId: number) =>
       request<TelegramSettings>('DELETE', `/groups/${groupId}/telegram`),
