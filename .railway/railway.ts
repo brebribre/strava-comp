@@ -35,6 +35,8 @@ export default defineRailway(() => {
       SECRET_KEY: preserve(),
       STRAVA_VERIFY_TOKEN: preserve(),
       TELEGRAM_BOT_TOKEN: preserve(),
+      // Telegram sends it with every webhook call; the backend rejects calls without it.
+      TELEGRAM_WEBHOOK_SECRET: preserve(),
       // Web push. The private key signs every notification; the public one is handed to
       // browsers when they subscribe. Both are set in the dashboard, and changing the pair
       // invalidates every existing subscription — every phone would have to opt in again.

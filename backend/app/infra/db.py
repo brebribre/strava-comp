@@ -21,6 +21,10 @@ def _alembic_config() -> Config:
     """Alembic config with absolute paths, so it works whatever the working directory is."""
     config = Config(str(BACKEND_ROOT / "alembic.ini"))
     config.set_main_option("script_location", str(BACKEND_ROOT / "migrations"))
+    # The app has its own logging by now. Left to alembic.ini, migrations would reset the
+    # root logger to WARNING and disable every existing logger — silencing everything the
+    # app logs afterwards, errors from the report job included.
+    config.attributes["configure_logger"] = False
     return config
 
 

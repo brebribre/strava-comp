@@ -17,7 +17,9 @@ from app.config import get_settings
 
 config = context.config
 
-if config.config_file_name is not None:
+# Only from the alembic CLI: when the app runs migrations at startup it keeps the logging
+# it already set up (see app/infra/db.py).
+if config.config_file_name is not None and config.attributes.get("configure_logger", True):
     fileConfig(config.config_file_name)
 
 config.set_main_option("sqlalchemy.url", get_settings().database_url)
