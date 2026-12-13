@@ -11,8 +11,10 @@ defineProps<{ to: RouteLocationRaw; label: string }>()
     <a
       :href="href"
       :class="[
-        'relative px-1 pb-2.5 text-sm transition-colors duration-(--duration-quick)',
-        isActive ? 'font-medium text-accent' : 'text-ink-subtle hover:text-ink-muted',
+        // On a phone the tabs share the row equally and stand taller, like a native segmented
+        // header; with a mouse they shrink back to words with an underline.
+        'relative flex-1 px-1 pb-3 pt-1 text-center text-base transition-colors duration-(--duration-quick) sm:flex-none lg:pb-2.5 lg:pt-0 lg:text-sm',
+        isActive ? 'font-medium text-accent-ink' : 'text-ink-subtle hover:text-ink-muted',
       ]"
       @click="navigate"
     >
@@ -20,7 +22,7 @@ defineProps<{ to: RouteLocationRaw; label: string }>()
       <!-- The underline scales in from the centre rather than appearing. -->
       <span
         :class="[
-          'absolute inset-x-0 bottom-0 h-px origin-center bg-accent',
+          'absolute inset-x-0 bottom-0 h-0.5 origin-center bg-accent lg:h-px',
           'transition-transform duration-(--duration-soft) ease-(--ease-out-soft)',
           isActive ? 'scale-x-100' : 'scale-x-0',
         ]"

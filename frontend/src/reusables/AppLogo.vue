@@ -31,7 +31,7 @@ const sizes = {
     </span>
     <span
       v-if="subtitle"
-      class="mt-1.5 block text-[11px] uppercase tracking-[0.14em] text-ink-subtle"
+      class="mt-1.5 block text-2xs uppercase tracking-[0.14em] text-ink-subtle"
     >
       {{ subtitle }}
     </span>

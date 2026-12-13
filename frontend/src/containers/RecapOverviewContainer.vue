@@ -4,10 +4,10 @@ import { useRouter } from 'vue-router'
 import { useFormat } from '@/hooks/useFormat'
 import { useRecap, RECAP_WINDOWS } from '@/hooks/useRecap'
 import AppAlert from '@/reusables/AppAlert.vue'
-import AppButton from '@/reusables/AppButton.vue'
 import AppCard from '@/reusables/AppCard.vue'
 import EmptyState from '@/reusables/EmptyState.vue'
 import PageTitle from '@/reusables/PageTitle.vue'
+import SegmentedControl from '@/reusables/SegmentedControl.vue'
 import SportIcon from '@/reusables/SportIcon.vue'
 import IconChevronRight from '~icons/material-symbols/chevron-right-rounded'
 import SportLoader from '@/reusables/SportLoader.vue'
@@ -18,6 +18,8 @@ const { overview, sports, days, hasData, showsGrowth, totalGrowth, growthLine, i
   useRecap()
 const { km, duration, heartrate, utcDate, sportLabel } = useFormat()
 
+const windowOptions = RECAP_WINDOWS.map((option) => ({ value: option.days, label: option.label }))
+
 function openSport(sport: string) {
   router.push({ name: 'recap-sport', params: { sport } })
 }
@@ -25,21 +27,12 @@ function openSport(sport: string) {
 
 <template>
   <div class="mx-auto max-w-4xl space-y-6">
-    <header class="flex flex-wrap items-center justify-between gap-3">
+    <header class="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
       <div>
         <PageTitle>Recap</PageTitle>
         <p class="mt-1 text-sm text-ink-muted">How each sport has grown. Just yours.</p>
       </div>
-      <div class="flex flex-wrap gap-2">
-        <AppButton
-          v-for="option in RECAP_WINDOWS"
-          :key="option.days"
-          :variant="days === option.days ? 'primary' : 'secondary'"
-          @click="days = option.days"
-        >
-          {{ option.label }}
-        </AppButton>
-      </div>
+      <SegmentedControl v-model="days" :options="windowOptions" label="Time window" stretch />
     </header>
 
     <AppAlert v-if="error" tone="error">{{ error }}</AppAlert>
@@ -97,7 +90,7 @@ function openSport(sport: string) {
             <SportIcon
               :sport="sport.sport_type"
               :size="36"
-              class="shrink-0 text-accent sm:size-14"
+              class="shrink-0 text-accent-ink sm:size-14"
             />
 
             <div class="min-w-0 flex-1">

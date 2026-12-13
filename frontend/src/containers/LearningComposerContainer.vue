@@ -39,31 +39,32 @@ async function handleSubmit() {
         <span class="mb-1.5 block text-xs font-medium text-ink-muted">Key points</span>
         <ol class="space-y-2">
           <li v-for="(_, index) in form.points" :key="index" class="flex items-start gap-2">
-            <span class="w-4 shrink-0 pt-2 text-sm tabular-nums text-ink-subtle">{{ index + 1 }}</span>
+            <span class="w-4 shrink-0 pt-2.5 text-sm tabular-nums text-ink-subtle">{{ index + 1 }}</span>
             <textarea
               v-model="form.points[index]"
               rows="2"
               :placeholder="index === 0 ? 'One thing you took away' : ''"
-              class="min-w-0 flex-1 resize-y rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink outline-none placeholder:text-ink-subtle transition-colors duration-(--duration-quick) focus:border-ink"
+              class="min-w-0 flex-1 resize-y rounded-md border border-line bg-surface px-3 py-2 text-base text-ink lg:text-sm outline-none placeholder:text-ink-subtle transition-colors duration-(--duration-quick) focus:border-ink"
             />
             <button
               v-if="form.points.length > 1"
               type="button"
               :aria-label="`Remove point ${index + 1}`"
-              class="mt-1 rounded-md p-1.5 text-ink-subtle transition-colors duration-(--duration-quick) hover:bg-raised hover:text-ink"
+              class="-mr-1.5 rounded-md p-2.5 text-ink-subtle lg:mr-0 lg:mt-1 lg:p-1.5 transition-colors duration-(--duration-quick) hover:bg-raised hover:text-ink"
               @click="removePoint(index)"
             >
-              <IconClose class="size-4" />
+              <IconClose class="size-5 lg:size-4" />
             </button>
           </li>
         </ol>
-        <AppButton v-if="canAddPoint" variant="ghost" class="mt-2 -ml-3.5" @click="addPoint">
+        <AppButton v-if="canAddPoint" variant="ghost" class="mt-2 -ml-4 lg:-ml-3.5" @click="addPoint">
           <IconAdd class="size-4" /> Add a point
         </AppButton>
         <p v-else class="mt-2 text-xs text-ink-subtle">Up to {{ MAX_POINTS }} points.</p>
       </div>
 
-      <div class="flex justify-end gap-2 pt-1">
+      <!-- On a phone: the main action full width at the bottom of the sheet, cancel above. -->
+      <div class="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
         <AppButton variant="ghost" @click="emit('close')">Cancel</AppButton>
         <AppButton type="submit" :loading="isSaving" :disabled="!canSubmit">
           {{ editingId === null ? 'Post' : 'Save' }}

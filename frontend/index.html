@@ -12,9 +12,14 @@
     />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <!-- "default", not "black-translucent": translucent always draws white status-bar text,
+         which vanishes over the light theme. With "default" iOS paints the bar in the
+         theme colour below and picks dark or light text to match. -->
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Bruderbande" />
-    <meta name="theme-color" content="#0e1a16" />
+    <!-- The page colour of each theme (--color-canvas), for the browser and status bar. -->
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#091713" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#e6edeb" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <!-- iOS uses this one for the home screen, manifest icons or not. -->
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />

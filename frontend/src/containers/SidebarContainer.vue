@@ -31,7 +31,7 @@ async function handleLogout() {
   <!-- Backdrop only exists while the drawer is open on small screens. -->
   <div
     v-if="isOpen"
-    class="fixed inset-0 z-30 bg-ink-inverse/60 lg:hidden"
+    class="fixed inset-0 z-30 bg-scrim/60 lg:hidden"
     aria-hidden="true"
     @click="close"
   />
@@ -56,7 +56,7 @@ async function handleLogout() {
       <button
         type="button"
         aria-label="Close navigation"
-        class="-mr-2 -mt-1 rounded-lg p-2 text-ink-muted hover:bg-raised lg:hidden"
+        class="-mr-2.5 -mt-1 rounded-lg p-2.5 text-ink-muted hover:bg-raised lg:hidden"
         @click="close"
       >
         <svg class="size-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -66,12 +66,12 @@ async function handleLogout() {
     </div>
 
     <nav class="flex-1 overflow-y-auto p-2">
-      <p class="px-2 py-1 text-[11px] font-medium uppercase tracking-wider text-ink-subtle">You</p>
+      <p class="px-2 py-1 text-2xs font-medium uppercase tracking-wider text-ink-subtle">You</p>
       <button
         :class="[
-          'mb-3 block w-full rounded-md px-3 py-2 text-left text-sm transition-colors duration-(--duration-quick)',
+          'mb-3 block w-full rounded-md px-3 py-2.5 text-left text-sm lg:py-2 transition-colors duration-(--duration-quick)',
           route.name === 'recap' || route.name === 'recap-sport'
-            ? 'bg-accent-soft font-medium text-accent'
+            ? 'bg-accent-soft font-medium text-accent-ink'
             : 'text-ink-muted hover:bg-raised hover:text-ink',
         ]"
         @click="router.push({ name: 'recap' })"
@@ -79,17 +79,17 @@ async function handleLogout() {
         Recap
       </button>
 
-      <p class="px-2 py-1 text-[11px] font-medium uppercase tracking-wider text-ink-subtle">Groups</p>
+      <p class="px-2 py-1 text-2xs font-medium uppercase tracking-wider text-ink-subtle">Groups</p>
       <SportLoader v-if="isLoading" :size="26" class="py-4" />
       <p v-else-if="!groups.length" class="px-2 py-2 text-sm text-ink-subtle">No groups yet</p>
       <button
         v-for="group in groups"
         :key="group.id"
         :class="[
-          'mb-1 block w-full truncate rounded-md px-3 py-2 text-left text-sm',
+          'mb-1 block w-full truncate rounded-md px-3 py-2.5 text-left text-sm lg:py-2',
           'transition-colors duration-(--duration-quick)',
           Number(route.params.id) === group.id
-            ? 'bg-accent-soft font-medium text-accent'
+            ? 'bg-accent-soft font-medium text-accent-ink'
             : 'text-ink-muted hover:bg-raised hover:text-ink',
         ]"
         @click="openGroup(group.id)"

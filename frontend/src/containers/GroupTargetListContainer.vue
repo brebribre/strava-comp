@@ -46,7 +46,7 @@ function add(kind: 'training' | 'learning') {
         <li v-for="row in rows" :key="row.id">
           <button
             type="button"
-            class="flex w-full items-center gap-3 py-3 text-left"
+            class="flex min-h-14 w-full items-center gap-3 py-3 text-left"
             @click="open(row.id)"
           >
             <IconLearning v-if="row.kind === 'learning'" class="size-5 shrink-0 text-ink-muted" />
@@ -57,7 +57,7 @@ function add(kind: 'training' | 'learning') {
             </span>
             <span
               class="shrink-0 text-xs"
-              :class="row.state === 'running' ? 'text-accent' : 'text-ink-subtle'"
+              :class="row.state === 'running' ? 'text-accent-ink' : 'text-ink-subtle'"
             >
               {{ stateLabel[row.state] }}
             </span>
@@ -67,7 +67,7 @@ function add(kind: 'training' | 'learning') {
       </ul>
     </AppCard>
 
-    <div class="flex flex-wrap gap-2">
+    <div class="grid gap-2 sm:flex sm:flex-wrap">
       <AppButton variant="secondary" @click="add('training')">
         <IconTraining class="size-4" /> Add training target
       </AppButton>

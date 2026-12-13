@@ -41,7 +41,7 @@ const { initials, utcDate } = useFormat()
                 {{ row.name }}
                 <span
                   v-if="row.isYou"
-                  class="ml-1.5 rounded-sm border border-line px-1.5 py-0.5 text-[11px] font-normal text-ink-muted"
+                  class="ml-1.5 rounded-sm border border-line px-1.5 py-0.5 text-2xs font-normal text-ink-muted"
                 >
                   You
                 </span>
@@ -59,11 +59,11 @@ const { initials, utcDate } = useFormat()
         </p>
         <div class="flex flex-wrap items-center gap-2">
           <code
-            class="min-w-0 flex-1 truncate rounded-sm border border-line bg-raised px-2 py-1.5 text-xs text-ink-muted"
+            class="min-w-0 flex-1 basis-full truncate rounded-sm border border-line bg-raised px-3 py-2.5 text-xs text-ink-muted sm:basis-auto sm:px-2 sm:py-1.5"
           >
             {{ url }}
           </code>
-          <AppButton variant="secondary" @click="copy">
+          <AppButton variant="secondary" class="w-full sm:w-auto" @click="copy">
             {{ copied ? 'Copied' : 'Copy link' }}
           </AppButton>
         </div>

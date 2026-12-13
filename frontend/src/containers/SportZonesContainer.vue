@@ -51,7 +51,7 @@ function deltaLabel(seconds: number | null): string {
         compares with the previous {{ months }} months.
       </p>
 
-      <DataTable :columns="columns" :rows="recap.zones" row-key="zone">
+      <DataTable :columns="columns" :rows="recap.zones" row-key="zone" stack>
         <template #label="{ row }">
           <span class="font-medium">Z{{ row.zone }} {{ row.label }}</span>
           <span class="ml-2 text-xs text-ink-subtle">{{ row.low_bpm }}–{{ row.high_bpm }} bpm</span>

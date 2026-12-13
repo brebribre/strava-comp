@@ -49,7 +49,7 @@ async function handleLogout() {
       type="button"
       aria-label="Account settings"
       :aria-expanded="isMenuOpen"
-      class="-mr-1 rounded-lg p-2 text-ink-muted transition-colors duration-(--duration-quick) hover:bg-raised"
+      class="-mr-2 rounded-lg p-2.5 text-ink-muted transition-colors duration-(--duration-quick) hover:bg-raised"
       @click="isMenuOpen = !isMenuOpen"
     >
       <IconSettings class="size-6" aria-hidden="true" />
@@ -60,18 +60,18 @@ async function handleLogout() {
 
     <div
       v-if="isMenuOpen"
-      class="animate-rise absolute right-3 top-full z-30 w-40 rounded-lg bg-raised p-1 shadow-lg shadow-black/40"
+      class="animate-rise absolute right-3 top-full z-30 w-48 rounded-lg bg-raised p-1 shadow-lg shadow-shade"
     >
       <button
         type="button"
-        class="w-full rounded-md px-3 py-2 text-left text-sm text-ink transition-colors duration-(--duration-quick) hover:bg-surface"
+        class="min-h-11 w-full rounded-md px-3 py-2 text-left text-sm text-ink transition-colors duration-(--duration-quick) hover:bg-surface"
         @click="openNotifications"
       >
         Notifications
       </button>
       <button
         type="button"
-        class="w-full rounded-md px-3 py-2 text-left text-sm text-ink transition-colors duration-(--duration-quick) hover:bg-surface"
+        class="min-h-11 w-full rounded-md px-3 py-2 text-left text-sm text-ink transition-colors duration-(--duration-quick) hover:bg-surface"
         @click="handleLogout"
       >
         Log out

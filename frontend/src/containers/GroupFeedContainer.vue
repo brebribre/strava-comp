@@ -73,8 +73,8 @@ function statsFor(item: {
 
 <template>
   <div class="mx-auto max-w-2xl space-y-4">
-    <header class="flex justify-end">
-      <AppButton variant="secondary" @click="composing = null">
+    <header class="flex sm:justify-end">
+      <AppButton variant="secondary" class="w-full sm:w-auto" @click="composing = null">
         <IconLearning class="size-4" /> Share what you learned
       </AppButton>
     </header>
@@ -92,7 +92,7 @@ function statsFor(item: {
 
     <template v-else>
       <section v-for="day in days" :key="day.label" class="space-y-3">
-        <h2 class="animate-rise pt-2 text-[11px] font-semibold uppercase tracking-wider text-ink-subtle">
+        <h2 class="animate-rise pt-2 text-2xs font-semibold uppercase tracking-wider text-ink-subtle">
           {{ day.label }}
         </h2>
 
@@ -114,7 +114,7 @@ function statsFor(item: {
               </header>
 
               <p class="mt-0.5 flex items-start gap-1.5 text-sm font-medium text-ink">
-                <IconLearning class="mt-0.5 size-4 shrink-0 text-accent" aria-label="Learning" />
+                <IconLearning class="mt-0.5 size-4 shrink-0 text-accent-ink" aria-label="Learning" />
                 <span class="min-w-0 break-words">{{ entry.item.topic }}</span>
               </p>
 
@@ -125,7 +125,7 @@ function statsFor(item: {
                 </li>
               </ul>
 
-              <div v-if="entry.isMine" class="mt-2 -ml-3.5 flex gap-1">
+              <div v-if="entry.isMine" class="mt-2 -ml-4 flex gap-2 lg:-ml-3.5 lg:gap-1">
                 <AppButton variant="ghost" @click="editPost(entry)">Edit</AppButton>
                 <AppButton variant="ghost" @click="deletePost(entry)">Delete</AppButton>
               </div>
@@ -158,9 +158,9 @@ function statsFor(item: {
                 {{ entry.item.name ?? 'Untitled activity' }}
                 <span
                   v-if="entry.item.sport_type"
-                  class="ml-1 inline-flex items-center gap-1 rounded-sm border border-line px-1.5 py-0.5 align-middle text-[11px] text-ink-muted"
+                  class="ml-1 inline-flex items-center gap-1 rounded-sm border border-line px-1.5 py-0.5 align-middle text-2xs text-ink-muted"
                 >
-                  <SportIcon :sport="entry.item.sport_type" :size="13" class="text-accent" />
+                  <SportIcon :sport="entry.item.sport_type" :size="13" class="text-accent-ink" />
                   {{ entry.item.sport_type }}
                 </span>
               </p>

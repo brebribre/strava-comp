@@ -27,9 +27,9 @@ const items = [
       <a
         :href="href"
         :class="[
-          'whitespace-nowrap rounded-md px-3 py-2 text-sm transition-colors duration-(--duration-quick)',
+          'flex min-h-11 items-center whitespace-nowrap rounded-md px-3 py-2 text-sm transition-colors duration-(--duration-quick) lg:min-h-0',
           lit(item, isActive)
-            ? 'bg-accent-soft font-medium text-accent'
+            ? 'bg-accent-soft font-medium text-accent-ink'
             : 'text-ink-muted hover:bg-raised hover:text-ink',
         ]"
         @click="navigate"

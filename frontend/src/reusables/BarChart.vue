@@ -17,7 +17,9 @@ defineProps<{ data: any; options?: any; height?: number }>()
 </script>
 
 <template>
-  <div :style="{ height: `${height ?? 320}px` }">
+  <!-- Shorter on a phone, where 320px of chart is most of the screen. A fixed height still
+       wins when the caller passes one. -->
+  <div :class="height ? '' : 'h-60 sm:h-80'" :style="height ? { height: `${height}px` } : undefined">
     <Bar :data="data" :options="options" />
   </div>
 </template>

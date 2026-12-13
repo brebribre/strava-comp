@@ -24,7 +24,8 @@ const styles = {
     :type="type"
     :disabled="disabled || loading"
     :class="[
-      'inline-flex items-center justify-center gap-2 rounded-md px-3.5 py-2 text-sm font-medium',
+      // 44px tall on a phone (a thumb's worth), back to a compact 36px with a mouse.
+      'inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-medium lg:min-h-9 lg:px-3.5',
       'transition-all duration-(--duration-quick) ease-(--ease-out-soft)',
       // The press is the animation: a barely-there scale that makes the click feel physical.
       'active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100',

@@ -1,10 +1,12 @@
 @import "tailwindcss";
 
 /**
- * Design system: dark only, pine accent.
+ * Design system: pine accent, light and dark, following the device.
  *
- * Tailwind v4 is CSS-first, so tokens live here rather than in a JS config. There is no
- * light theme and no runtime theming — the palette below is the design.
+ * Tailwind v4 is CSS-first, so tokens live here rather than in a JS config. The values in
+ * @theme are the dark palette; the light palette further down redefines the same tokens
+ * when the device asks for light, so components only ever name a token and never a theme.
+ * Every text colour is checked against canvas, surface and raised for 4.5:1 in both.
  */
 @theme {
   /* The accent. Everything "active" is drawn in it: primary buttons, tabs, selected nav,
@@ -14,6 +16,9 @@
   /* Chosen by relative luminance against the accent, not by eye. */
   --color-accent-contrast: #fafafa;
   --color-accent-soft: color-mix(in srgb, var(--color-accent) 12%, transparent);
+  /* The accent as text and icons. The fill colour itself is too dark to read on a dark
+     page (about 3:1), so words in the accent use this lighter step instead. */
+  --color-accent-ink: #36a882;
 
   /* Surfaces: neutral bases carrying a share of the accent, so the whole app reads as one
      colour rather than a grey app with green buttons. Cards take slightly more than the
@@ -24,11 +29,22 @@
   --color-line: color-mix(in srgb, var(--color-accent) 28%, #262626);
   --color-line-strong: color-mix(in srgb, var(--color-accent) 28%, #383838);
 
-  /* Ink: text, from primary to barely-there. */
+  /* Ink: text, from primary to barely-there — three clearly separate steps, the faintest
+     still clearing 4.5:1 on raised. */
   --color-ink: #fafafa;
-  --color-ink-muted: #a3a3a3;
-  --color-ink-subtle: #6b6b6b;
+  --color-ink-muted: #c4c4c4;
+  --color-ink-subtle: #959595;
   --color-ink-inverse: #0a0a0a;
+
+  /* What sits behind a sheet or the drawer, and what floating things cast. Dark in both
+     themes: a white wash behind a dialog reads as a page loading, not as a layer. */
+  --color-scrim: #000000;
+  --color-shade: rgb(0 0 0 / 0.4);
+
+  /* Type. One extra step below xs for the small uppercase labels, so they are a token
+     rather than a scatter of pixel values, and so they grow with the rest on a phone. */
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: calc(1 / 0.6875);
 
   /* Subtle corners throughout — nothing pill-shaped except avatars. */
   --radius-sm: 3px;
@@ -43,9 +59,42 @@
 }
 
 :root {
-  /* Dark only: native controls (date pickers, spinners, scrollbars) follow, and the browser
-     won't offer a light rendering the palette isn't designed for. */
-  color-scheme: dark;
+  /* Native controls (date pickers, spinners, checkboxes) follow whichever theme is on. */
+  color-scheme: light dark;
+}
+
+/* Light: a pale, faintly green page with white cards on it. Depth runs the other way from
+   dark — cards are the lightest thing — and raised tiles sit a step darker than the card. */
+@media (prefers-color-scheme: light) {
+  :root {
+    --color-accent-ink: color-mix(in srgb, var(--color-accent) 85%, #000000);
+
+    --color-canvas: color-mix(in srgb, var(--color-accent) 6%, #f4f4f4);
+    --color-surface: color-mix(in srgb, var(--color-accent) 2%, #ffffff);
+    --color-raised: color-mix(in srgb, var(--color-accent) 7%, #f0f0f0);
+    --color-line: color-mix(in srgb, var(--color-accent) 12%, #e0e0e0);
+    --color-line-strong: color-mix(in srgb, var(--color-accent) 16%, #c4c4c4);
+
+    --color-ink: #111a17;
+    --color-ink-muted: #353d3a;
+    --color-ink-subtle: #5a6460;
+    --color-ink-inverse: #fafafa;
+
+    --color-shade: rgb(16 40 32 / 0.12);
+  }
+}
+
+/* Phone type. Below lg the app is laid out as a phone app (bottom tabs, no sidebar), and
+   at arm's length the desktop scale reads small. Utilities size text through these
+   variables, so raising them here lifts every text-* class at once; line heights are
+   ratios and follow. Body text (text-sm) lands at 15px, labels never under 12px. */
+@media (width < 64rem) {
+  :root {
+    --text-2xs: 0.75rem;
+    --text-xs: 0.8125rem;
+    --text-sm: 0.9375rem;
+    --text-base: 1.0625rem;
+  }
 }
 
 html,

@@ -6,6 +6,7 @@ import { useInviteLink } from '@/hooks/useInviteLink'
 import AppButton from '@/reusables/AppButton.vue'
 import TabLink from '@/reusables/TabLink.vue'
 import PageTitle from '@/reusables/PageTitle.vue'
+import IconLink from '~icons/material-symbols/link-rounded'
 
 const route = useRoute()
 const { group } = useGroup(() => Number(route.params.id))
@@ -14,14 +15,17 @@ const { copy, copied } = useInviteLink(() => group.value?.invite_code)
 
 <template>
   <header class="mb-6 border-b border-line">
-    <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-      <PageTitle>{{ group?.name ?? 'Group' }}</PageTitle>
-      <div v-if="group" class="flex items-center gap-2 text-xs text-ink-muted">
-        <span>{{ group.member_count }} member{{ group.member_count === 1 ? '' : 's' }}</span>
-        <AppButton variant="secondary" class="!px-2 !py-1 !text-xs" @click="copy">
-          {{ copied ? 'Link copied' : 'Copy invite link' }}
-        </AppButton>
+    <div class="mb-3 flex items-start justify-between gap-3 sm:mb-4 sm:items-center">
+      <div class="min-w-0">
+        <PageTitle>{{ group?.name ?? 'Group' }}</PageTitle>
+        <p v-if="group" class="mt-0.5 text-sm text-ink-muted">
+          {{ group.member_count }} member{{ group.member_count === 1 ? '' : 's' }}
+        </p>
       </div>
+      <AppButton v-if="group" variant="secondary" class="shrink-0" @click="copy">
+        <IconLink class="size-4" aria-hidden="true" />
+        {{ copied ? 'Copied' : 'Invite' }}
+      </AppButton>
     </div>
 
     <nav class="-mb-px flex gap-5 overflow-x-auto whitespace-nowrap sm:gap-6">

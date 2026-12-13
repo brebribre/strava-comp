@@ -7,6 +7,7 @@ import AppAlert from '@/reusables/AppAlert.vue'
 import AppButton from '@/reusables/AppButton.vue'
 import AppCard from '@/reusables/AppCard.vue'
 import AppInput from '@/reusables/AppInput.vue'
+import SegmentedControl from '@/reusables/SegmentedControl.vue'
 import SportLoader from '@/reusables/SportLoader.vue'
 import IconBack from '~icons/material-symbols/arrow-back-rounded'
 
@@ -21,7 +22,7 @@ const { form, exists, isLoading, isSaving, saved, error, windowError, save, remo
   useTargetForm(groupId, targetId, kind)
 
 const isLearning = computed(() => form.kind === 'learning')
-const pointOptions = [1, 2, 3, 4, 5]
+const pointOptions = [1, 2, 3, 4, 5].map((value) => ({ value, label: String(value) }))
 
 
 const periods = [
@@ -54,7 +55,7 @@ async function handleRemove() {
 
 <template>
   <div class="max-w-2xl space-y-4">
-    <AppButton variant="ghost" class="-ml-3.5" @click="backToList">
+    <AppButton variant="ghost" class="-ml-4 lg:-ml-3.5" @click="backToList">
       <IconBack class="size-4" /> All targets
     </AppButton>
 
@@ -91,7 +92,7 @@ async function handleRemove() {
                 type="number"
                 min="1"
                 max="100"
-                class="w-28 px-3 py-2 rounded-md border border-line bg-surface text-sm text-ink outline-none placeholder:text-ink-subtle transition-colors duration-(--duration-quick) focus:border-ink disabled:opacity-40"
+                class="field w-28"
               />
             </label>
 
@@ -99,16 +100,7 @@ async function handleRemove() {
               <span class="mb-1 block text-sm font-medium text-ink">
                 per
               </span>
-              <div class="flex gap-2">
-                <AppButton
-                  v-for="option in periods"
-                  :key="option.value"
-                  :variant="form.period === option.value ? 'primary' : 'secondary'"
-                  @click="form.period = option.value"
-                >
-                  {{ option.label }}
-                </AppButton>
-              </div>
+              <SegmentedControl v-model="form.period" :options="periods" label="Period" />
             </div>
           </div>
 
@@ -120,7 +112,7 @@ async function handleRemove() {
               <input
                 v-model="form.startsAt"
                 type="date"
-                class="w-full px-3 py-2 rounded-md border border-line bg-surface text-sm text-ink outline-none placeholder:text-ink-subtle transition-colors duration-(--duration-quick) focus:border-ink disabled:opacity-40"
+                class="field w-full"
               />
               <span class="mt-1 block text-xs text-ink-muted">
                 Weeks before this date don't count for or against anyone.
@@ -134,7 +126,7 @@ async function handleRemove() {
               <input
                 v-model="form.until"
                 type="date"
-                class="w-full px-3 py-2 rounded-md border border-line bg-surface text-sm text-ink outline-none placeholder:text-ink-subtle transition-colors duration-(--duration-quick) focus:border-ink disabled:opacity-40"
+                class="field w-full"
               />
               <span class="mt-1 block text-xs text-ink-muted">
                 The target stops applying after this date.
@@ -151,16 +143,7 @@ async function handleRemove() {
           A post counts when it has at least this many key points. Shorter posts still show in
           the feed; they just don't count.
         </p>
-        <div class="flex flex-wrap gap-2">
-          <AppButton
-            v-for="option in pointOptions"
-            :key="option"
-            :variant="form.minPoints === option ? 'primary' : 'secondary'"
-            @click="form.minPoints = option"
-          >
-            {{ option }} {{ option === 1 ? 'point' : 'points' }}
-          </AppButton>
-        </div>
+        <SegmentedControl v-model="form.minPoints" :options="pointOptions" label="Minimum key points" stretch />
       </AppCard>
 
       <AppCard v-else title="What counts as an exercise">
@@ -175,11 +158,11 @@ async function handleRemove() {
             :key="row.sport"
             class="flex flex-wrap items-center gap-3 rounded-lg bg-raised p-3"
           >
-            <label class="flex w-40 items-center gap-2">
+            <label class="flex min-h-11 w-full items-center gap-3 sm:w-40 lg:min-h-0">
               <input
                 v-model="row.enabled"
                 type="checkbox"
-                class="size-4 rounded border-line accent-ink"
+                class="size-5 rounded border-line accent-(--color-accent) lg:size-4"
               />
               <span class="text-sm font-medium text-ink">
                 {{ row.sport }}
@@ -193,7 +176,7 @@ async function handleRemove() {
                 type="number"
                 min="1"
                 :disabled="!row.enabled"
-                class="w-20 px-2 py-1 rounded-md border border-line bg-surface text-sm text-ink outline-none placeholder:text-ink-subtle transition-colors duration-(--duration-quick) focus:border-ink disabled:opacity-40"
+                class="field w-20"
               />
               min
             </label>
@@ -207,7 +190,7 @@ async function handleRemove() {
                 step="0.5"
                 :disabled="!row.enabled"
                 placeholder="—"
-                class="w-20 px-2 py-1 rounded-md border border-line bg-surface text-sm text-ink outline-none placeholder:text-ink-subtle transition-colors duration-(--duration-quick) focus:border-ink disabled:opacity-40"
+                class="field w-20"
               />
               km
             </label>
@@ -215,13 +198,13 @@ async function handleRemove() {
 
           <div class="rounded-lg border border-dashed border-line p-3">
             <label class="flex flex-wrap items-center gap-2 text-sm text-ink-muted">
-              <span class="w-40 font-medium text-ink">Any other sport</span>
+              <span class="w-full font-medium text-ink sm:w-40">Any other sport</span>
               at least
               <input
                 v-model.number="form.defaultMinMinutes"
                 type="number"
                 min="1"
-                class="w-20 px-2 py-1 rounded-md border border-line bg-surface text-sm text-ink outline-none placeholder:text-ink-subtle transition-colors duration-(--duration-quick) focus:border-ink disabled:opacity-40"
+                class="field w-20"
               />
               min
             </label>
@@ -229,7 +212,7 @@ async function handleRemove() {
         </div>
       </AppCard>
 
-      <div class="flex items-center gap-3">
+      <div class="grid gap-2 sm:flex sm:items-center sm:gap-3">
         <AppButton :loading="isSaving" @click="handleSave">
           {{ exists ? 'Save target' : 'Create target' }}
         </AppButton>
@@ -240,3 +223,13 @@ async function handleRemove() {
     </template>
   </div>
 </template>
+
+<style scoped>
+@reference "../style.css";
+
+/* The raw number and date fields, sized like AppInput: 16px and 44px tall on a phone, so
+   iOS doesn't zoom in on focus and a thumb can hit them. */
+.field {
+  @apply min-h-11 rounded-md border border-line bg-surface px-3 py-2 text-base text-ink outline-none transition-colors duration-(--duration-quick) placeholder:text-ink-subtle focus:border-ink disabled:opacity-40 lg:min-h-9 lg:text-sm;
+}
+</style>

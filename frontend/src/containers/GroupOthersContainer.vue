@@ -62,13 +62,13 @@ const labelled = computed(() => (others.value[0]?.cells.length ?? 0) > 1)
           >
             <IconDone
               v-if="cell.isComplete"
-              class="size-6 text-accent"
+              class="size-6 text-accent-ink"
               :aria-label="`${member.name} has hit the ${cell.label.toLowerCase()} target`"
             />
             <span v-else class="text-sm tabular-nums text-ink-muted">
               {{ cell.completed }}<span class="text-ink-subtle">/{{ cell.count }}</span>
             </span>
-            <span v-if="labelled" class="mt-0.5 text-[10px] uppercase tracking-wider text-ink-subtle">
+            <span v-if="labelled" class="mt-0.5 max-w-20 truncate text-2xs uppercase tracking-wider text-ink-subtle">
               {{ cell.label }}
             </span>
           </div>

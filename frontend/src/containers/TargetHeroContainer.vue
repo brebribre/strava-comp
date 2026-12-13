@@ -58,7 +58,7 @@ function openSettings(targetId: number) {
           <span class="text-3xl font-bold tabular-nums text-ink">
             {{ card.me.completed }}<span class="text-ink-subtle">/{{ card.count }}</span>
           </span>
-          <span class="mt-0.5 text-[11px] uppercase tracking-wider text-ink-subtle">
+          <span class="mt-0.5 text-2xs uppercase tracking-wider text-ink-subtle">
             {{ card.periodLabel }}
           </span>
         </ProgressRing>
@@ -74,7 +74,7 @@ function openSettings(targetId: number) {
             >
               Share what you learned
             </AppButton>
-            <AppButton v-if="showEdit" variant="ghost" class="sm:-ml-3.5" @click="openSettings(card.id)">
+            <AppButton v-if="showEdit" variant="ghost" class="lg:-ml-3.5" @click="openSettings(card.id)">
               Edit target
             </AppButton>
           </div>

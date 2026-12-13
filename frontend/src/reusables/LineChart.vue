@@ -19,7 +19,7 @@ defineProps<{ data: any; options?: any; height?: number }>()
 </script>
 
 <template>
-  <div :style="{ height: `${height ?? 280}px` }">
+  <div :class="height ? '' : 'h-56 sm:h-72'" :style="height ? { height: `${height}px` } : undefined">
     <Line :data="data" :options="options" />
   </div>
 </template>

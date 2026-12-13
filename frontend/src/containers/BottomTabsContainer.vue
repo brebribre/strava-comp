@@ -32,7 +32,7 @@ function isActive(key: string): boolean {
        inset is 0 and the card keeps its plain padding. -->
   <nav class="px-3 pb-2 pt-1" aria-label="Primary">
     <div
-      class="flex gap-1 rounded-2xl bg-surface p-1.5 pb-[max(0.375rem,calc(env(safe-area-inset-bottom)-0.5rem))] shadow-lg shadow-black/40"
+      class="flex gap-1 rounded-2xl bg-surface p-1.5 pb-[max(0.375rem,calc(env(safe-area-inset-bottom)-0.5rem))] shadow-lg shadow-shade"
     >
       <button
         v-for="tab in tabs"
@@ -42,12 +42,12 @@ function isActive(key: string): boolean {
         :class="[
           'flex flex-1 flex-col items-center gap-0.5 rounded-xl px-2 py-2',
           'transition-colors duration-(--duration-quick)',
-          isActive(tab.key) ? 'bg-accent-soft text-accent' : 'text-ink-subtle',
+          isActive(tab.key) ? 'bg-accent-soft text-accent-ink' : 'text-ink-subtle',
         ]"
         @click="router.push(tab.to)"
       >
         <component :is="tab.icon" class="size-6" aria-hidden="true" />
-        <span class="text-[11px] font-medium tracking-wide">{{ tab.label }}</span>
+        <span class="text-2xs font-medium tracking-wide">{{ tab.label }}</span>
       </button>
     </div>
   </nav>

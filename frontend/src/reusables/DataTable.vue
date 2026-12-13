@@ -5,7 +5,9 @@ export interface Column {
   align?: 'left' | 'right'
 }
 
-defineProps<{ columns: Column[]; rows: T[]; rowKey: keyof T }>()
+withDefaults(defineProps<{ columns: Column[]; rows: T[]; rowKey: keyof T; stack?: boolean }>(), {
+  stack: false,
+})
 
 // Columns are addressed by string key, which a typed row object can't be indexed with
 // directly. Narrowing here keeps callers free of index signatures on their models.
@@ -15,7 +17,26 @@ function cell(row: T, key: string): unknown {
 </script>
 
 <template>
-  <div class="overflow-x-auto">
+  <!-- Stacked, below sm: a table wider than a phone either scrolls sideways or squeezes
+       every number into a sliver. Instead each row becomes a block, the first column as
+       its heading and the rest as labelled values in two columns. -->
+  <ul v-if="stack" class="divide-y divide-line sm:hidden">
+    <li v-for="row in rows" :key="String(row[rowKey])" class="py-3 first:pt-0 last:pb-0">
+      <p class="text-sm text-ink">
+        <slot :name="columns[0].key" :row="row">{{ cell(row, columns[0].key) }}</slot>
+      </p>
+      <dl class="mt-2 grid grid-cols-2 gap-x-4 gap-y-2">
+        <div v-for="column in columns.slice(1)" :key="column.key" class="min-w-0">
+          <dt class="text-2xs uppercase tracking-wide text-ink-subtle">{{ column.label }}</dt>
+          <dd class="truncate text-sm tabular-nums text-ink">
+            <slot :name="column.key" :row="row">{{ cell(row, column.key) }}</slot>
+          </dd>
+        </div>
+      </dl>
+    </li>
+  </ul>
+
+  <div :class="['overflow-x-auto', stack ? 'hidden sm:block' : '']">
     <table class="w-full text-sm">
       <thead>
         <tr class="border-b border-line">
@@ -23,7 +44,7 @@ function cell(row: T, key: string): unknown {
             v-for="column in columns"
             :key="column.key"
             :class="[
-              'px-3 py-2 text-[11px] font-medium uppercase tracking-wide text-ink-subtle',
+              'whitespace-nowrap px-3 py-2 text-2xs font-medium uppercase tracking-wide text-ink-subtle',
               column.align === 'right' ? 'text-right' : 'text-left',
             ]"
           >

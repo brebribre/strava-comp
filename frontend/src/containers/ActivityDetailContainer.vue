@@ -80,7 +80,7 @@ function goBack() {
 <template>
   <div class="mx-auto max-w-2xl space-y-4">
     <div class="flex items-center justify-between gap-2">
-      <AppButton variant="ghost" @click="goBack">← Back to feed</AppButton>
+      <AppButton variant="ghost" class="-ml-4 lg:-ml-3.5" @click="goBack">← Back to feed</AppButton>
       <AppButton v-if="activity" variant="secondary" @click="openShare">Share</AppButton>
     </div>
 
@@ -106,9 +106,9 @@ function goBack() {
           {{ activity.name ?? 'Untitled activity' }}
           <span
             v-if="activity.sport_type"
-            class="ml-1 inline-flex items-center gap-1 rounded-sm border border-line px-1.5 py-0.5 align-middle text-[11px] font-medium text-ink-muted"
+            class="ml-1 inline-flex items-center gap-1 rounded-sm border border-line px-1.5 py-0.5 align-middle text-2xs font-medium text-ink-muted"
           >
-            <SportIcon :sport="activity.sport_type" :size="14" class="text-accent" />
+            <SportIcon :sport="activity.sport_type" :size="14" class="text-accent-ink" />
             {{ activity.sport_type }}
           </span>
         </h1>
@@ -131,7 +131,7 @@ function goBack() {
         <StatRow class="mt-5" :stats="stats()" />
 
         <div v-if="activity.exercises.length" class="mt-5 border-t border-line pt-4">
-          <p class="mb-2 text-[11px] font-medium uppercase tracking-wider text-ink-subtle">
+          <p class="mb-2 text-2xs font-medium uppercase tracking-wider text-ink-subtle">
             {{ activity.exercises.length }}
             exercise{{ activity.exercises.length === 1 ? '' : 's' }}
           </p>
@@ -173,7 +173,7 @@ function goBack() {
           alt="Shareable summary of this activity"
           class="w-full rounded-md border border-line"
         />
-        <div class="mt-4 flex flex-wrap gap-2">
+        <div class="mt-4 grid gap-2 sm:flex sm:flex-wrap">
           <AppButton
             v-if="shareCard.canShare()"
             @click="shareCard.share(activity)"

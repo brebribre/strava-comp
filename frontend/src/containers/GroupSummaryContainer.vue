@@ -13,6 +13,7 @@ import AppCard from '@/reusables/AppCard.vue'
 import SportLoader from '@/reusables/SportLoader.vue'
 import BarChart from '@/reusables/BarChart.vue'
 import FilterChip from '@/reusables/FilterChip.vue'
+import SegmentedControl from '@/reusables/SegmentedControl.vue'
 import SportIcon from '@/reusables/SportIcon.vue'
 import DataTable, { type Column } from '@/reusables/DataTable.vue'
 import EmptyState from '@/reusables/EmptyState.vue'
@@ -28,6 +29,8 @@ const trend = useGroupTrend(groupId, () => days.value)
 const { sync, isSyncing, lastResult } = useActivitySync()
 const { colorFor } = useSportColors()
 const { km, duration, elevation, heartrate } = useFormat()
+
+const windowOptions = WINDOW_OPTIONS.map((option) => ({ value: option, label: `${option} days` }))
 
 const columns: Column[] = [
   { key: 'name', label: 'Athlete' },
@@ -50,16 +53,9 @@ async function handleSync() {
 
 <template>
   <div class="mx-auto max-w-5xl space-y-6">
-    <header class="flex flex-wrap items-center gap-2 sm:justify-end">
-      <AppButton
-        v-for="option in WINDOW_OPTIONS"
-        :key="option"
-        :variant="days === option ? 'primary' : 'secondary'"
-        @click="days = option"
-      >
-        {{ option }}d
-      </AppButton>
-      <AppButton variant="ghost" :loading="isSyncing" @click="handleSync">Sync</AppButton>
+    <header class="flex items-center gap-2 sm:justify-end">
+      <SegmentedControl v-model="days" :options="windowOptions" label="Time window" stretch class="min-w-0" />
+      <AppButton variant="secondary" class="shrink-0" :loading="isSyncing" @click="handleSync">Sync</AppButton>
     </header>
 
     <!-- A target that just finished leads, for a few weeks; then the current target. -->
@@ -77,12 +73,12 @@ async function handleSync() {
         title="No members yet"
         hint="Share this group's invite code to get your people in."
       />
-      <DataTable v-else :columns="columns" :rows="members" row-key="athlete_id">
+      <DataTable v-else :columns="columns" :rows="members" row-key="athlete_id" stack>
         <template #name="{ row }">
           <span class="font-medium">{{ row.name }}</span>
           <!-- Icons instead of a comma list: it reads at a glance and survives four sports
                without wrapping the cell. -->
-          <span v-if="row.by_sport.length" class="ml-2 hidden items-center gap-1 sm:inline-flex">
+          <span v-if="row.by_sport.length" class="ml-2 inline-flex items-center gap-1">
             <SportIcon
               v-for="sport in row.by_sport"
               :key="sport.sport_type"
@@ -101,22 +97,13 @@ async function handleSync() {
 
     <AppCard title="Week by week">
       <template #actions>
-        <div class="flex gap-2">
-          <AppButton
-            v-for="option in TREND_METRICS"
-            :key="option.value"
-            :variant="trend.metric.value === option.value ? 'primary' : 'secondary'"
-            @click="trend.metric.value = option.value"
-          >
-            {{ option.label }}
-          </AppButton>
-        </div>
+        <SegmentedControl v-model="trend.metric.value" :options="TREND_METRICS" label="Measure" stretch />
       </template>
 
       <!-- Filters apply to both metrics: an empty selection means "everything". -->
       <div class="mb-4 space-y-2">
         <div v-if="trend.availableSports.value.length > 1" class="flex flex-wrap items-center gap-2">
-          <span class="w-16 shrink-0 text-xs text-ink-subtle">Sport</span>
+          <span class="w-full shrink-0 text-xs text-ink-subtle sm:w-16">Sport</span>
           <FilterChip
             v-for="sport in trend.availableSports.value"
             :key="sport"
@@ -128,7 +115,7 @@ async function handleSync() {
         </div>
 
         <div v-if="trend.availableAthletes.value.length > 1" class="flex flex-wrap items-center gap-2">
-          <span class="w-16 shrink-0 text-xs text-ink-subtle">Athlete</span>
+          <span class="w-full shrink-0 text-xs text-ink-subtle sm:w-16">Athlete</span>
           <FilterChip
             v-for="person in trend.availableAthletes.value"
             :key="person.id"
@@ -139,7 +126,7 @@ async function handleSync() {
           <button
             v-if="trend.hasFilters.value"
             type="button"
-            class="text-xs text-ink-subtle underline hover:text-ink"
+            class="min-h-9 px-1 text-xs text-ink-subtle underline hover:text-ink lg:min-h-0"
             @click="trend.clearFilters()"
           >
             Clear

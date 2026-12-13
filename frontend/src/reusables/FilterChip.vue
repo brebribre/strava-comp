@@ -10,7 +10,7 @@ defineEmits<{ toggle: [] }>()
   <button
     type="button"
     :class="[
-      'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium',
+      'inline-flex min-h-9 items-center gap-1.5 rounded-md border px-3 py-1 text-xs font-medium lg:min-h-0 lg:px-2.5',
       'transition-all duration-(--duration-quick) ease-(--ease-out-soft) active:scale-[0.97]',
       active
         ? 'border-accent bg-accent text-accent-contrast'

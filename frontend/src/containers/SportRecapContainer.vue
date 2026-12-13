@@ -6,6 +6,7 @@ import { useFormat } from '@/hooks/useFormat'
 import { RECAP_METRICS, useSportRecap } from '@/hooks/useSportRecap'
 import AppAlert from '@/reusables/AppAlert.vue'
 import AppButton from '@/reusables/AppButton.vue'
+import SegmentedControl from '@/reusables/SegmentedControl.vue'
 import AppCard from '@/reusables/AppCard.vue'
 import BarChart from '@/reusables/BarChart.vue'
 import EmptyState from '@/reusables/EmptyState.vue'
@@ -30,26 +31,19 @@ const {
 const { km, duration, elevation, heartrate, shortDate, sportLabel } = useFormat()
 
 const windows = [
-  { months: 6, label: '6 months' },
-  { months: 12, label: '1 year' },
-  { months: 36, label: 'All time' },
+  { value: 6, label: '6 months' },
+  { value: 12, label: '1 year' },
+  { value: 36, label: 'All time' },
 ]
 </script>
 
 <template>
   <div class="mx-auto max-w-4xl space-y-6">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <AppButton variant="ghost" @click="router.push({ name: 'recap' })">← All sports</AppButton>
-      <div class="flex flex-wrap gap-2">
-        <AppButton
-          v-for="option in windows"
-          :key="option.months"
-          :variant="months === option.months ? 'primary' : 'secondary'"
-          @click="months = option.months"
-        >
-          {{ option.label }}
-        </AppButton>
-      </div>
+    <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+      <AppButton variant="ghost" class="-ml-4 self-start lg:-ml-3.5" @click="router.push({ name: 'recap' })">
+        ← All sports
+      </AppButton>
+      <SegmentedControl v-model="months" :options="windows" label="Time window" stretch />
     </div>
 
     <AppAlert v-if="error" tone="error">{{ error }}</AppAlert>
@@ -57,7 +51,7 @@ const windows = [
 
     <template v-else-if="recap">
       <header class="flex items-center gap-3 sm:gap-4">
-        <SportIcon :sport="recap.sport_type" :size="40" class="shrink-0 text-accent sm:size-12" />
+        <SportIcon :sport="recap.sport_type" :size="40" class="shrink-0 text-accent-ink sm:size-12" />
         <div class="min-w-0">
           <PageTitle>{{ sportLabel(recap.sport_type) }}</PageTitle>
           <p class="mt-0.5 text-sm text-ink-muted">
@@ -82,16 +76,7 @@ const windows = [
 
         <AppCard title="Month by month">
           <template #actions>
-            <div class="flex gap-2">
-              <AppButton
-                v-for="option in RECAP_METRICS"
-                :key="option.value"
-                :variant="metric === option.value ? 'primary' : 'secondary'"
-                @click="metric = option.value"
-              >
-                {{ option.label }}
-              </AppButton>
-            </div>
+            <SegmentedControl v-model="metric" :options="RECAP_METRICS" label="Measure" stretch />
           </template>
           <BarChart :data="volumeChart" :options="volumeOptions" />
         </AppCard>

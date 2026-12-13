@@ -10,7 +10,7 @@ const model = defineModel<string>({ required: true })
       v-model="model"
       :placeholder="placeholder"
       :disabled="disabled"
-      class="w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink outline-none placeholder:text-ink-subtle disabled:opacity-40 transition-colors duration-(--duration-quick) focus:border-ink"
+      class="min-h-11 w-full rounded-md border border-line bg-surface px-3 py-2 text-base text-ink lg:min-h-9 lg:text-sm outline-none placeholder:text-ink-subtle disabled:opacity-40 transition-colors duration-(--duration-quick) focus:border-ink"
     />
   </label>
 </template>

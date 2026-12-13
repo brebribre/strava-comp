@@ -87,7 +87,7 @@ async function handleJoin() {
         @click="openGroup(group.id)"
       >
         <div class="flex items-center gap-3 sm:gap-5">
-          <IconGroups class="size-9 shrink-0 text-accent sm:size-14" aria-hidden="true" />
+          <IconGroups class="size-9 shrink-0 text-accent-ink sm:size-14" aria-hidden="true" />
 
           <div class="min-w-0 flex-1">
             <h2 class="truncate text-2xl font-bold tracking-tight text-ink sm:text-3xl">
@@ -111,7 +111,7 @@ async function handleJoin() {
         </AppButton>
       </form>
 
-      <div class="my-5 flex items-center gap-3 text-[11px] uppercase tracking-wider text-ink-subtle">
+      <div class="my-5 flex items-center gap-3 text-2xs uppercase tracking-wider text-ink-subtle">
         <span class="h-px flex-1 bg-line" />
         or join one
         <span class="h-px flex-1 bg-line" />
